@@ -461,3 +461,11 @@ Potential future directions include:
 - Deployment configuration and production-ready infrastructure. 
 
 Built to make learning programming more consistent, interactive, and practical.
+
+## Progress-Based Skill Feedback
+
+Code reviews can now extract evidence-backed skill gaps from both accepted and rejected submissions. AI-provided skill names are normalized against the canonical catalog in `bot/skill_taxonomy.py`; unknown skills, malformed severity values, and low-confidence observations are ignored.
+
+Skill observations are stored in `SkillAssessment` and aggregated into `UserSkillProgress` using confidence-weighted severity. The bot uses the highest-priority observed gaps as context for future daily challenge generation without overriding the user's Adaptive Difficulty level or active Learning Roadmap stage.
+
+Users can inspect estimated mastery, practice needs, assessment counts, and trends with `/skills` or the **مهارت‌ها و نقاط ضعف** menu item. Scores are estimates based on submitted code reviews, not formal certifications; a skill with no evidence is not treated as mastered or weak.

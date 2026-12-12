@@ -219,3 +219,29 @@ def format_roadmap_node(node) -> str:
         f"سختی پیشنهادی: {difficulty}\n"
         f"وضعیت: {status_labels.get(node.status, 'نامشخص')}"
     )
+
+
+def format_skill_progress(progress_items) -> str:
+    if not progress_items:
+        return (
+            "<b>📊 مهارت‌ها و نقاط ضعف</b>\\n\\n"
+            "هنوز ارزیابی مهارتی ثبت نشده است. پس از بررسی چند راه‌حل، "
+            "نقاط قوت و زمینه‌های نیازمند تمرین اینجا نمایش داده می‌شوند."
+        )
+    trend_labels = {
+        "improving": "در حال بهبود",
+        "stable": "ثابت",
+        "declining": "نیازمند توجه",
+    }
+    rows = []
+    for item in progress_items[:20]:
+        name = escape_html(item.skill.name, 100)
+        mastery = max(0, min(100, round(float(item.mastery_score) * 100)))
+        weakness = max(0, min(100, round(float(item.weakness_score) * 100)))
+        trend = trend_labels.get(item.trend, "ثابت")
+        rows.append(
+            f"<b>{name}</b>\\n"
+            f"تسلط تخمینی: {mastery}%  |  نیاز به تمرین: {weakness}%\\n"
+            f"روند: {trend}  |  ارزیابی: {item.assessment_count}"
+        )
+    return "<b>📊 مهارت‌ها و نقاط ضعف</b>\\n\\n" + "\\n\\n".join(rows)
