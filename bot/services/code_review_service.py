@@ -281,6 +281,14 @@ async def review_code_structured(user_id: int, challenge_key: str, code_text: st
             suggestions=suggestions,
             skill_gaps=skill_gaps,
         )
+        if skill_gaps:
+            from bot.services.skill_progress_service import record_skill_assessments_sync
+            record_skill_assessments_sync(
+                user.pk,
+                challenge.pk,
+                skill_gaps,
+                source="local" if used_local else "ai",
+            )
         return fb
 
     feedback_obj = await _create_feedback()

@@ -255,6 +255,25 @@ async def handle_submission(message: Message, state: FSMContext):
             f"امتیاز تطبیق: {score:.2f}/1\nدلیل: {reason[:500]}\n\n"
             "کدت را اصلاح و دوباره بفرست، یا /daily_challenge را برای دیدن متن چالش اجرا کن."
         )
+        if failure_result.get("recorded"):
+            try:
+                failed_feedback, failed_local = await review_code_structured(
+                    user.id,
+                    dc.challenge_key,
+                    submission_text,
+                    user_level=user.experience_level or "junior",
+                )
+                if failed_feedback.skill_gaps:
+                    gap_names = ", ".join(
+                        item["skill"].replace("_", " ")
+                        for item in failed_feedback.skill_gaps[:3]
+                    )
+                    failure_message += (
+                        "\n\n<b>نقاطی برای تمرین بیشتر:</b> "
+                        + escape_html(gap_names, 250)
+                    )
+            except Exception:
+                logger.exception("Skill-gap review failed after rejected submission user_id=%s", user_id)
         if failure_result.get("difficulty_change") == "decreased":
             failure_message += "\n\nبا هم مبانی را تقویت می‌کنیم؛ چالش‌های بعدی کمی ساده‌تر خواهند بود تا با اطمینان بیشتری پیش بروی."
         await update_progress(failure_message)
