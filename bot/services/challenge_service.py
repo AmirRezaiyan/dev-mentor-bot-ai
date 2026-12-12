@@ -679,11 +679,19 @@ async def verify_submission(user: BotUser, daily_challenge: DailyChallenge, subm
                 logger.exception("Failed to parse verifier JSON: %s", e)
                 parsed = None
 
-    if parsed and isinstance(parsed, dict):
-        ok = bool(parsed.get("ok", False))
+    if isinstance(parsed, dict):
+        raw_ok = parsed.get("ok")
+        if not isinstance(raw_ok, bool):
+            logger.warning("Verifier returned a non-boolean ok value; rejecting evaluation")
+            return {
+                "ok": False,
+                "score": 0.0,
+                "reason": "The verifier returned an invalid result; please retry.",
+            }
+        ok = raw_ok
         try:
             score = float(parsed.get("score", 0.0))
-        except Exception:
+        except (TypeError, ValueError):
             score = 0.0
         reason = str(parsed.get("reason", ""))[:1000]
         return {"ok": ok, "score": max(0.0, min(1.0, score)), "reason": reason}
