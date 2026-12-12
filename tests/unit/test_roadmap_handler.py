@@ -164,7 +164,7 @@ class RoadmapHandlerTests(unittest.IsolatedAsyncioTestCase):
         await roadmap_handler.roadmap_node_callback(query)
 
         self.assertFalse(query.answers[-1][1].get("show_alert", False))
-        self.assertIn("Handler stage", message.edits[-1][0])
+        self.assertIn("Handler skill", message.edits[-1][0])
 
     async def test_outdated_or_other_users_node_callbacks_are_rejected(self):
         roadmap, node = await self._create_active_roadmap()
