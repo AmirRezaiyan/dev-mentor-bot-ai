@@ -1,48 +1,32 @@
 def build_code_review_prompt(challenge_title, challenge_description, user_code, user_level):
+    from bot.skill_taxonomy import SKILL_CATALOG
+
+    allowed = ", ".join(
+        f"{key} ({definition.name})" for key, definition in SKILL_CATALOG.items()
+    )
     return f"""
-You are a senior software engineer and technical interviewer.
+You are a senior software engineer and programming mentor.
+Review the submission against the challenge. Be evidence-based and fair for the user's level.
+Do not infer a weakness unless the submitted code provides concrete evidence.
+A failed challenge is not automatically proof of a skill gap.
 
-Evaluate the following code submission for this challenge:
-
-Title:
-{challenge_title}
-
-Description:
-{challenge_description}
-
-User level:
-{user_level}
-
-User code:
-
-Your task:
-- Determine whether the code is relevant to the challenge.
-- Evaluate code quality, correctness, and design.
-- Be strict but fair for the given level.
-
-Return ONLY valid JSON with this exact schema:
+Return ONLY valid JSON with this schema:
 {{
-  "relevant": boolean,
-  "score": integer (0-10),
-  "level_estimation": "junior" | "mid" | "senior",
+  "score": number,
   "strengths": [string],
   "weaknesses": [string],
-  "improvements": [string],
-  "summary": string
+  "suggestions": [string],
+  "skill_gaps": [
+    {{
+      "skill": "one canonical key from the allowed list",
+      "severity": "low" | "medium" | "high",
+      "confidence": number between 0 and 1,
+      "evidence": "short, concrete observation from the code"
+    }}
+  ]
 }}
-"""
-
-def build_code_review_prompt(challenge_title, challenge_description, user_code, user_level):
-    return f"""
-You are a senior software engineer performing a strict code review for a coding challenge.
-Return ONLY valid JSON (no extra text, no markdown). The JSON must use the following schema:
-
-{{
-  "score": number,             // 0.0 - 1.0 (if you prefer 0-10 or 0-100, convert: we'll normalize)
-  "strengths": [string],
-  "weaknesses": [string],
-  "suggestions": [string]
-}}
+Use at most 5 skill_gaps. If there is no reliable evidence, return an empty array.
+Allowed skill keys: {allowed}
 
 Challenge title:
 {challenge_title}
@@ -52,34 +36,6 @@ Challenge description:
 
 User level: {user_level}
 
-User submission (do not echo this in the output, only use it for evaluation):
+User submission:
 {user_code}
-
-Now produce the JSON output only.
-"""
-
-def build_code_review_prompt(challenge_title, challenge_description, user_code, user_level):
-    return f"""
-You are a senior software engineer performing a strict code review for a coding challenge.
-Return ONLY valid JSON (no extra text, no markdown). The JSON must use the following schema:
-
-{{
-  "score": number,             // 0.0 - 1.0 (if you prefer 0-10 or 0-100, convert: we'll normalize)
-  "strengths": [string],
-  "weaknesses": [string],
-  "suggestions": [string]
-}}
-
-Challenge title:
-{challenge_title}
-
-Challenge description:
-{challenge_description}
-
-User level: {user_level}
-
-User submission (do not echo this in the output, only use it for evaluation):
-{user_code}
-
-Now produce the JSON output only.
-"""
+""".strip()

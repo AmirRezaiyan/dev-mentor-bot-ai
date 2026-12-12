@@ -258,6 +258,7 @@ class CodeFeedback(models.Model):
     strengths = models.TextField(blank=True)
     weaknesses = models.TextField(blank=True)
     suggestions = models.TextField(blank=True)
+    skill_gaps = models.JSONField(default=list, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
 
@@ -288,8 +289,8 @@ class SkillAssessment(models.Model):
             models.CheckConstraint(condition=Q(confidence__gte=0.0, confidence__lte=1.0), name="skillassessment_confidence_range"),
         ]
         indexes = [
-            models.Index(fields=("user", "skill", "-created_at")),
-            models.Index(fields=("user", "-created_at")),
+            models.Index(fields=("user", "skill", "-created_at"), name="bot_skillas_user_skill_date"),
+            models.Index(fields=("user", "-created_at"), name="bot_skillas_user_date"),
         ]
 
 
@@ -316,4 +317,4 @@ class UserSkillProgress(models.Model):
             models.CheckConstraint(condition=Q(mastery_score__gte=0.0, mastery_score__lte=1.0), name="userskillprogress_mastery_range"),
             models.CheckConstraint(condition=Q(weakness_score__gte=0.0, weakness_score__lte=1.0), name="userskillprogress_weakness_range"),
         ]
-        indexes = [models.Index(fields=("user", "weakness_score"))]
+        indexes = [models.Index(fields=("user", "weakness_score"), name="bot_userski_user_weakness")]

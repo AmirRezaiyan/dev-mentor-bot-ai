@@ -10,6 +10,41 @@ from django.utils import timezone
 logger = logging.getLogger(__name__)
 
 
+def _normalize_skill_gaps(raw_gaps):
+    from bot.skill_taxonomy import SKILL_CATALOG, normalize_skill_key
+
+    normalized = []
+    seen = set()
+    if not isinstance(raw_gaps, list):
+        return normalized
+    for item in raw_gaps[:10]:
+        if not isinstance(item, dict):
+            continue
+        key = normalize_skill_key(item.get("skill"))
+        severity = item.get("severity")
+        confidence = item.get("confidence")
+        evidence = item.get("evidence", "")
+        if (
+            key not in SKILL_CATALOG or key in seen
+            or severity not in {"low", "medium", "high"}
+            or isinstance(confidence, bool)
+            or not isinstance(confidence, (int, float))
+            or not 0.55 <= float(confidence) <= 1.0
+            or not isinstance(evidence, str)
+        ):
+            continue
+        seen.add(key)
+        normalized.append({
+            "skill": key,
+            "severity": severity,
+            "confidence": round(float(confidence), 3),
+            "evidence": evidence.strip()[:500],
+        })
+    return normalized
+
+
+
+
 def review_code_locally(code_text: str, user_level: str | None = "junior"):
     """
     Simple deterministic local code review fallback.
@@ -192,6 +227,38 @@ async def review_code_structured(user_id: int, challenge_key: str, code_text: st
     weaknesses_list = _to_text_list(feedback_data.get("weaknesses", []))
     suggestions_list = _to_text_list(feedback_data.get("suggestions", feedback_data.get("improvements", [])))
 
+    from bot.skill_taxonomy import SKILL_CATALOG, normalize_skill_key
+    raw_gaps = feedback_data.get("skill_gaps", [])
+    skill_gaps = []
+    if isinstance(raw_gaps, list):
+        seen_skills = set()
+        for item in raw_gaps[:10]:
+            if not isinstance(item, dict):
+                continue
+            skill_key = normalize_skill_key(item.get("skill"))
+            severity = item.get("severity")
+            confidence = item.get("confidence")
+            evidence = item.get("evidence", "")
+            if (
+                skill_key not in SKILL_CATALOG
+                or skill_key in seen_skills
+                or severity not in {"low", "medium", "high"}
+                or isinstance(confidence, bool)
+                or not isinstance(confidence, (int, float))
+                or not 0.0 <= float(confidence) <= 1.0
+                or not isinstance(evidence, str)
+            ):
+                continue
+            if float(confidence) < 0.55:
+                continue
+            seen_skills.add(skill_key)
+            skill_gaps.append({
+                "skill": skill_key,
+                "severity": severity,
+                "confidence": round(float(confidence), 3),
+                "evidence": evidence.strip()[:500],
+            })
+
     strengths = "\n".join(strengths_list) if strengths_list else ""
     weaknesses = "\n".join(weaknesses_list) if weaknesses_list else ""
     suggestions = "\n".join(suggestions_list) if suggestions_list else ""
@@ -211,7 +278,8 @@ async def review_code_structured(user_id: int, challenge_key: str, code_text: st
             score=score,
             strengths=strengths,
             weaknesses=weaknesses,
-            suggestions=suggestions
+            suggestions=suggestions,
+            skill_gaps=skill_gaps,
         )
         return fb
 
