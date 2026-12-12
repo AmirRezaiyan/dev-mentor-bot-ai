@@ -43,7 +43,7 @@ class Migration(migrations.Migration):
                 ("user", models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name="skill_progress", to="bot.botuser")),
             ],
             options={
-                "indexes": [models.Index(fields=["user", "weakness_score"], name="bot_userski_user_id_weakne_idx")],
+                "indexes": [models.Index(fields=["user", "weakness_score"], name="bot_userski_user_weakness")],
             },
         ),
         migrations.AddConstraint(
