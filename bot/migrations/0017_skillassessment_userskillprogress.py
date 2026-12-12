@@ -24,8 +24,8 @@ class Migration(migrations.Migration):
             ],
             options={
                 "indexes": [
-                    models.Index(fields=["user", "skill", "-created_at"], name="bot_skillas_user_id_skill_i"),
-                    models.Index(fields=["user", "-created_at"], name="bot_skillas_user_id_6c55d3_idx"),
+                    models.Index(fields=["user", "skill", "-created_at"], name="bot_skillas_user_skill_date"),
+                    models.Index(fields=["user", "-created_at"], name="bot_skillas_user_date"),
                 ],
             },
         ),
