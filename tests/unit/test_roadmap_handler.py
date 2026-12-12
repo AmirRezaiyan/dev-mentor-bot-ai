@@ -142,6 +142,16 @@ class RoadmapHandlerTests(unittest.IsolatedAsyncioTestCase):
         await sync_to_async(node.refresh_from_db)()
         self.assertEqual(node.status, "completed")
 
+    async def test_owner_can_open_roadmap_node_details(self):
+        roadmap, node = await self._create_active_roadmap()
+        message = FakeMessage(self.user.telegram_id)
+        query = FakeCallback(f"roadmap:node:{roadmap.pk}:{node.pk}", message, self.user.telegram_id)
+
+        await roadmap_handler.roadmap_node_callback(query)
+
+        self.assertFalse(query.answers[-1][1].get("show_alert", False))
+        self.assertIn("Handler stage", message.edits[-1][0])
+
     async def test_outdated_or_other_users_node_callbacks_are_rejected(self):
         roadmap, node = await self._create_active_roadmap()
         message = FakeMessage(self.user.telegram_id)

@@ -330,7 +330,11 @@ async def roadmap_node_callback(query: CallbackQuery):
     except (TypeError, ValueError):
         await query.answer("این مرحله دیگر در دسترس نیست.", show_alert=True)
         return
-    node = await _get_active_node(query.from_user.id, roadmap_id, node_id)
+    user = await _get_user(query.from_user.id)
+    if user is None:
+        await query.answer("پروفایل پیدا نشد.", show_alert=True)
+        return
+    node = await _get_active_node(user.pk, roadmap_id, node_id)
     if node is None:
         await query.answer("این مرحله منقضی شده یا متعلق به مسیر فعال تو نیست.", show_alert=True)
         return
