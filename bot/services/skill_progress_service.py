@@ -1,0 +1,112 @@
+"""Persistence and aggregation for evidence-based per-skill progress."""
+
+from datetime import timedelta
+
+from django.db import IntegrityError, transaction
+from django.utils import timezone
+
+from bot.models import LearningSkill, SkillAssessment, UserSkillProgress
+from bot.skill_taxonomy import SKILL_CATALOG
+
+
+_SEVERITY_PENALTY = {"low": 0.25, "medium": 0.5, "high": 0.8}
+
+
+def _trend_for(values):
+    if len(values) < 4:
+        return "stable"
+    recent = sum(values[:2]) / 2
+    previous = sum(values[2:4]) / 2
+    delta = recent - previous
+    if delta >= 0.08:
+        return "improving"
+    if delta <= -0.08:
+        return "declining"
+    return "stable"
+
+
+@transaction.atomic
+def record_skill_assessments_sync(user_id: int, challenge_id: int, skill_gaps: list, source: str = "ai") -> int:
+    """Persist validated gaps and refresh aggregates atomically and idempotently."""
+    now = timezone.now()
+    created = []
+    for gap in skill_gaps:
+        definition = SKILL_CATALOG.get(gap.get("skill"))
+        if definition is None:
+            continue
+        skill, _ = LearningSkill.objects.get_or_create(
+            key=definition.key,
+            defaults={
+                "name": definition.name,
+                "description": "",
+                "category": definition.category,
+                "aliases": list(definition.aliases),
+            },
+        )
+        try:
+            assessment, was_created = SkillAssessment.objects.get_or_create(
+                user_id=user_id,
+                challenge_id=challenge_id,
+                skill=skill,
+                defaults={
+                    "severity": gap["severity"],
+                    "confidence": gap["confidence"],
+                    "evidence": gap.get("evidence", "")[:500],
+                    "source": source if source in {"ai", "local"} else "ai",
+                },
+            )
+        except IntegrityError:
+            was_created = False
+            assessment = SkillAssessment.objects.filter(
+                user_id=user_id, challenge_id=challenge_id, skill=skill
+            ).first()
+        if was_created and assessment:
+            created.append(skill)
+
+    for skill in created:
+        progress, _ = UserSkillProgress.objects.select_for_update().get_or_create(
+            user_id=user_id,
+            skill=skill,
+            defaults={"mastery_score": 0.5, "weakness_score": 0.0},
+        )
+        assessments = list(
+            SkillAssessment.objects.filter(user_id=user_id, skill=skill)
+            .order_by("-created_at", "-id")[:10]
+        )
+        observations = [
+            max(0.0, min(1.0, 1.0 - _SEVERITY_PENALTY[item.severity] * item.confidence))
+            for item in assessments
+        ]
+        if not observations:
+            continue
+        mastery = sum(observations) / len(observations)
+        progress.mastery_score = round(mastery, 4)
+        progress.weakness_score = round(1.0 - mastery, 4)
+        progress.assessment_count = SkillAssessment.objects.filter(user_id=user_id, skill=skill).count()
+        progress.trend = _trend_for(observations)
+        progress.last_assessed_at = assessments[0].created_at
+        progress.save(update_fields=(
+            "mastery_score", "weakness_score", "assessment_count",
+            "trend", "last_assessed_at", "updated_at",
+        ))
+    return len(created)
+
+
+def get_skill_progress_sync(user_id: int, limit: int = 20):
+    return list(
+        UserSkillProgress.objects.filter(user_id=user_id)
+        .select_related("skill")
+        .order_by("-weakness_score", "skill__name")[:max(1, min(limit, 50))]
+    )
+
+
+def get_priority_skill_gaps_sync(user_id: int, limit: int = 5):
+    return list(
+        UserSkillProgress.objects.filter(
+            user_id=user_id,
+            assessment_count__gte=1,
+            weakness_score__gte=0.25,
+        )
+        .select_related("skill")
+        .order_by("-weakness_score", "-assessment_count", "skill__name")[:max(1, min(limit, 5))]
+    )
