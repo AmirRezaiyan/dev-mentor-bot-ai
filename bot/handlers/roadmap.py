@@ -44,7 +44,11 @@ def _get_user(telegram_id: int) -> BotUser | None:
 
 @sync_to_async
 def _get_known_skill_keys(user_id: int) -> set[str]:
-    return set(BotUserSkill.objects.filter(user_id=user_id).values_list("skill__key", flat=True))
+    return set(
+        BotUserSkill.objects.filter(user_id=user_id, source="self_reported").values_list(
+            "skill__key", flat=True
+        )
+    )
 
 
 @sync_to_async

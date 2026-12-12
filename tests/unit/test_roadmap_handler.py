@@ -102,6 +102,20 @@ class RoadmapHandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("هدف:", message.answers[-1][0])
         self.assertNotIn("زبان برنامه‌نویسی‌ات را بنویس", message.answers[-1][0])
 
+    async def test_roadmap_completed_skills_are_not_preselected_as_self_reported(self):
+        skill = await sync_to_async(LearningSkill.objects.create)(
+            key=f"completed_skill_{uuid.uuid4().hex[:12]}",
+            name="Previously completed skill",
+            category="testing",
+        )
+        await sync_to_async(__import__("bot.models", fromlist=["BotUserSkill"]).BotUserSkill.objects.create)(
+            user=self.user, skill=skill, source="roadmap_completed"
+        )
+
+        known_keys = await roadmap_handler._get_known_skill_keys(self.user.pk)
+
+        self.assertNotIn(skill.key, known_keys)
+
     async def test_known_skill_selection_and_initial_generation(self):
         state = FakeState()
         message = FakeMessage(self.user.telegram_id)
