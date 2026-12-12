@@ -259,3 +259,61 @@ class CodeFeedback(models.Model):
     weaknesses = models.TextField(blank=True)
     suggestions = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class SkillAssessment(models.Model):
+    """One validated observation about a canonical skill in a challenge attempt."""
+    SEVERITY_CHOICES = (
+        ("low", "Low"),
+        ("medium", "Medium"),
+        ("high", "High"),
+    )
+    SOURCE_CHOICES = (
+        ("ai", "AI review"),
+        ("local", "Local review"),
+    )
+
+    user = models.ForeignKey(BotUser, on_delete=models.CASCADE, related_name="skill_assessments")
+    challenge = models.ForeignKey(DailyChallenge, on_delete=models.CASCADE, related_name="skill_assessments")
+    skill = models.ForeignKey(LearningSkill, on_delete=models.PROTECT, related_name="assessments")
+    severity = models.CharField(max_length=8, choices=SEVERITY_CHOICES)
+    confidence = models.FloatField()
+    evidence = models.CharField(max_length=500, blank=True)
+    source = models.CharField(max_length=8, choices=SOURCE_CHOICES, default="ai")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("user", "challenge", "skill"), name="unique_skill_assessment_per_challenge"),
+            models.CheckConstraint(condition=Q(confidence__gte=0.0, confidence__lte=1.0), name="skillassessment_confidence_range"),
+        ]
+        indexes = [
+            models.Index(fields=("user", "skill", "-created_at")),
+            models.Index(fields=("user", "-created_at")),
+        ]
+
+
+class UserSkillProgress(models.Model):
+    """Aggregated, confidence-weighted mastery estimate for one user and skill."""
+    TREND_CHOICES = (
+        ("improving", "Improving"),
+        ("stable", "Stable"),
+        ("declining", "Declining"),
+    )
+
+    user = models.ForeignKey(BotUser, on_delete=models.CASCADE, related_name="skill_progress")
+    skill = models.ForeignKey(LearningSkill, on_delete=models.PROTECT, related_name="user_progress")
+    mastery_score = models.FloatField(default=0.5)
+    weakness_score = models.FloatField(default=0.0)
+    assessment_count = models.PositiveIntegerField(default=0)
+    trend = models.CharField(max_length=10, choices=TREND_CHOICES, default="stable")
+    last_assessed_at = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("user", "skill"), name="unique_user_skill_progress"),
+            models.CheckConstraint(condition=Q(mastery_score__gte=0.0, mastery_score__lte=1.0), name="userskillprogress_mastery_range"),
+            models.CheckConstraint(condition=Q(weakness_score__gte=0.0, weakness_score__lte=1.0), name="userskillprogress_weakness_range"),
+        ]
+        indexes = [models.Index(fields=("user", "weakness_score"))]
