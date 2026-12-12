@@ -184,4 +184,17 @@ class DailyChallengeServiceTests(unittest.IsolatedAsyncioTestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    unittest.main(
+    def test_challenge_prompt_includes_skill_gaps_without_overriding_difficulty(self):
+        user = SimpleNamespace(primary_language="Python", experience_level="mid", goal="Backend")
+        prompt = challenge_service._build_challenge_prompt(
+            user,
+            difficulty="hard",
+            skill_gaps=[{"skill_name": "Error handling", "weakness_score": 0.8, "trend": "declining"}],
+        )
+        self.assertIn("Error handling", prompt)
+        self.assertIn("weakness=0.80", prompt)
+        self.assertIn("Do not change the requested overall difficulty", prompt)
+        self.assertIn("Difficulty: hard", prompt)
+
+)

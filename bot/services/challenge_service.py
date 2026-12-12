@@ -42,6 +42,7 @@ def _build_challenge_prompt(
     seed: str | None = None,
     difficulty: str = "medium",
     roadmap_node=None,
+    skill_gaps=None,
 ) -> str:
     """
     Build a prompt for the AI that includes:
@@ -65,6 +66,19 @@ def _build_challenge_prompt(
             Learning objectives: {json.dumps(objectives, ensure_ascii=False)}
             Keep the challenge focused on this stage. The user's Adaptive Difficulty setting above remains authoritative.
         """).strip()
+    skill_context = ""
+    if skill_gaps:
+        lines = []
+        for gap in skill_gaps[:3]:
+            lines.append(
+                f"- {gap['skill_name']} (weakness={gap['weakness_score']:.2f}, trend={gap['trend']})"
+            )
+        skill_context = (
+            "Learner's evidence-based skill gaps from previous code reviews:\\n"
+            + "\\n".join(lines)
+            + "\\nDesign the exercise to practice one or more of these gaps. "
+              "Do not change the requested overall difficulty or current roadmap stage."
+        )
     prompt = textwrap.dedent(f"""
         You are a senior programming mentor. Produce a single short DAILY CHALLENGE for the user, in strict JSON format ONLY (no extra text).
         JSON keys: "title", "description", "hint", "difficulty".
@@ -79,6 +93,8 @@ def _build_challenge_prompt(
         Goal: {goal}
 
         {roadmap_context}
+
+        {skill_context}
 
         Date (use this to generate a unique challenge for that date): {date_str}
         {seed_line}
@@ -195,12 +211,34 @@ async def generate_and_get_daily_challenge(user: BotUser) -> Optional[Dict[str, 
         logger.exception("Could not load active roadmap node for user_id=%s", user.telegram_id)
         roadmap_node = None
 
+    try:
+        from bot.services.skill_progress_service import get_priority_skill_gaps_sync
+        priority_gaps = await sync_to_async(get_priority_skill_gaps_sync)(user.pk, limit=3)
+        skill_context = [
+            {
+                "skill_name": item.skill.name,
+                "weakness_score": item.weakness_score,
+                "trend": item.trend,
+            }
+            for item in priority_gaps
+        ]
+    except Exception:
+        logger.exception("Could not load skill progress context for user_id=%s", user.telegram_id)
+        skill_context = []
+
+    if roadmap_node is not None:
+        roadmap_skill_key = getattr(getattr(roadmap_node, "skill", None), "key", None)
+        matching = [item for item in skill_context if item["skill_name"] == getattr(getattr(roadmap_node, "skill", None), "name", None)]
+        if matching:
+            skill_context = matching + [item for item in skill_context if item not in matching]
+
     prompt = _build_challenge_prompt(
         user,
         date_str=today.isoformat(),
         seed=f"user-{getattr(user,'id',user.telegram_id)}",
         difficulty=difficulty,
         roadmap_node=roadmap_node,
+        skill_gaps=skill_context,
     )
     logger.info("Generating daily challenge for user=%s date=%s", getattr(user, "telegram_id", "<unknown>"), today)
     try:

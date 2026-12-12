@@ -21,7 +21,7 @@ from bot.services.challenge_service import (
     verify_submission,
 )
 from bot.ui.keyboards import CANCEL_BUTTON, main_menu_keyboard, submission_keyboard
-from bot.ui.messages import format_submission_feedback
+from bot.ui.messages import escape_html, format_submission_feedback
 
 router = Router()
 logger = logging.getLogger(__name__)
