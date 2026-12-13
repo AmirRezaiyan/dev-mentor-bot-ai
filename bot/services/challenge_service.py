@@ -744,6 +744,7 @@ async def verify_submission(user: BotUser, daily_challenge: DailyChallenge, subm
         or not isinstance(raw_score, (int, float))
         or not math.isfinite(float(raw_score))
         or not 0.0 <= float(raw_score) <= 1.0
+        or "reason" not in parsed
         or not isinstance(reason, str)
     ):
         logger.warning("Verifier returned a malformed evaluation; refusing to record it")

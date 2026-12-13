@@ -236,8 +236,9 @@ class SubmissionHandlerTests(unittest.IsolatedAsyncioTestCase):
 
         database_mocks[-2].assert_called_once()
         database_mocks[-1].assert_not_called()
-        self.assertTrue(self.state.cleared)
+        self.assertFalse(self.state.cleared)
         self.assertFalse(any("تبریک" in answer for answer in message.answers))
+        self.assertTrue(any("هیچ تلاشی ثبت نشد" in answer for answer in message.answers))
 
     async def test_invalid_verifier_result_is_not_recorded_as_a_failed_attempt(self):
         database_mocks = self._start_database_mocks()
