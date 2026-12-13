@@ -54,6 +54,8 @@ class SettingsTests(unittest.TestCase):
             self.assertGreaterEqual(settings_module.AI_RETRY_MAX, 0)
             self.assertGreater(settings_module.GITHUB_EXPLAIN_COOLDOWN_SECONDS, 0)
             self.assertGreater(settings_module.SUBMISSION_CLAIM_TIMEOUT_SECONDS, 0)
+            self.assertEqual(settings_module.FSM_STATE_TTL_SECONDS, 604800)
+            self.assertEqual(settings_module.REDIS_URL, "")
             self.assertEqual(settings_module.ADAPTIVE_DIFFICULTY_WINDOW, 5)
             self.assertEqual(settings_module.ADAPTIVE_DIFFICULTY_MIN_EVALUATIONS, 3)
             self.assertEqual(settings_module.ADAPTIVE_DIFFICULTY_INCREASE_THRESHOLD, 0.8)
@@ -62,6 +64,18 @@ class SettingsTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "AI_RATE_LIMIT_PER_MINUTE"):
             with configured_environment({"DEBUG": "true", "AI_RATE_LIMIT_PER_MINUTE": "-1"}):
                 importlib.reload(project_settings)
+
+    def test_invalid_fsm_state_ttl_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "FSM_STATE_TTL_SECONDS"):
+            with configured_environment({"DEBUG": "true", "FSM_STATE_TTL_SECONDS": "0"}):
+                pass
+
+    def test_redis_url_is_trimmed(self):
+        with configured_environment({
+            "DEBUG": "true",
+            "REDIS_URL": " redis://localhost:6379/0 ",
+        }) as settings_module:
+            self.assertEqual(settings_module.REDIS_URL, "redis://localhost:6379/0")
 
     def test_invalid_claim_timeout_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "SUBMISSION_CLAIM_TIMEOUT_SECONDS"):

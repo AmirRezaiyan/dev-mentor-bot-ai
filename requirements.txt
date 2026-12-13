@@ -3,3 +3,4 @@ aiogram==3.30.0
 asgiref==3.10.0
 python-dotenv==1.2.2
 google-genai==3.6.1
+redis==6.4.0

@@ -105,6 +105,7 @@ Google Gemini API| AI-powered generation and analysis
 asyncio| Asynchronous execution
 asgiref| Integration between asynchronous bot logic and Django
 python-dotenv| Environment variable management
+Redis| Persistent FSM state for production deployments
 
 ---
 
@@ -147,6 +148,7 @@ Main Components
 - Roadmap services: Validate curated skill graphs, personalize roadmaps through the shared AI provider manager, and track prerequisite-aware progress.
 - AI Layer: Provides an abstraction for AI integrations and fallback behavior.
 - Models: Store user profiles, daily challenges, challenge attempts, and code review feedback.
+- FSM storage: Uses Redis in production to persist active Telegram conversations across bot restarts; MemoryStorage remains available for local DEBUG mode.
 - Django Management Commands: Provide project management and bot execution entry points.
 
 ---
@@ -205,6 +207,7 @@ Prerequisites
 - Python 3.13
 - A Telegram bot token from "@BotFather" (https://t.me/BotFather)
 - A Google Gemini API key if you want to use AI-powered features
+- Redis 7 or later for production deployments (`DEBUG=false`); local development can use in-memory FSM storage
 
 1. Clone the Repository
 
@@ -253,6 +256,8 @@ Copy the file only when you do not already have a configured ".env", so you do n
 | `SECRET_KEY` | Optional with `DEBUG=true`; blank uses the application's built-in development-only key. Required when `DEBUG` is false; use a unique, secure key outside local development. |
 | `DEBUG` | Optional; defaults to `false`. Accepts `true`, `1`, `yes`, `on` or `false`, `0`, `no`, `off` (case-insensitive). Use `true` only for local development. |
 | `ALLOWED_HOSTS` | Optional comma-separated hostnames; defaults to `localhost,127.0.0.1`. |
+| `REDIS_URL` | Required when `DEBUG=false`; Redis URL used for persistent aiogram FSM state. Leave blank for local `DEBUG=true` development. |
+| `FSM_STATE_TTL_SECONDS` | Optional positive integer; defaults to `604800` (7 days) for both FSM state and data records. |
 | `DEBUG_ALLOWED_IDS` | Optional comma-separated Telegram user IDs allowed to use debug controls; empty by default. Invalid entries are ignored. |
 | `GEMINI_API_KEY` | Optional unless you want Gemini AI calls. With the default non-strict AI configuration, the mock provider can be used as fallback. |
 | `AI_PROVIDER_ORDER` | Optional comma-separated provider order (`gemini`, `mock`); defaults to `gemini`. |
@@ -272,11 +277,21 @@ Copy the file only when you do not already have a configured ".env", so you do n
 
 Adaptive performance scores are deterministic: a first-submission solve scores `1`, a solve after additional rejected submissions is weighted as `1 / submissions`, and an unresolved challenge scores `0` after the configured rejection count. The mean of the most recent evaluations is compared with the configured thresholds; each adjustment moves only one level between Easy, Medium, and Hard. New users begin at Medium. The local ".env" is ignored by Git and must never be committed. Keep real tokens and keys out of source control; ".env.example" contains placeholders only.
 
-5. Apply Database Migrations
+5. Start Redis for production
+
+When `DEBUG=false`, configure `REDIS_URL` and start a Redis service before running the bot. For local Docker development, one option is:
+
+```sh
+docker run --name dev-mentor-redis -p 6379:6379 -d redis:7-alpine
+```
+
+Set `REDIS_URL=redis://localhost:6379/0` in the `.env` file. The bot checks the Redis connection during startup and refuses to poll if the configured FSM backend is unavailable. In local `DEBUG=true` mode, Redis is optional and MemoryStorage is used; conversation state is not preserved across restarts.
+
+6. Apply Database Migrations
 
 python manage.py migrate
 
-6. Run the Telegram Bot
+7. Run the Telegram Bot
 
 python manage.py runbot
 
