@@ -33,7 +33,7 @@ async def _read_document_text(message: Message) -> str | None:
         with tempfile.TemporaryDirectory() as tmpdir:
             # Never use the user-supplied filename as a filesystem path.
             path = os.path.join(tmpdir, "submission.txt")
-            await message.document.download(destination_file=path)
+            await message.bot.download(message.document, destination=path)
             if is_payload_too_large(None, os.path.getsize(path)):
                 return None
             with open(path, "rb") as f:

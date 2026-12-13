@@ -4,6 +4,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
+from aiogram.types import Document
+
 from tests import support  # Initializes Django and an isolated in-memory test database.
 from bot.handlers import submission
 
@@ -27,6 +29,7 @@ class FakeMessage:
     def __init__(self, text=None, document=None, user_id=73, message_id=1):
         self.text = text
         self.document = document
+        self.bot = None
         self.from_user = SimpleNamespace(id=user_id, username="tester")
         self.chat = SimpleNamespace(id=user_id)
         self.message_id = message_id
@@ -316,8 +319,10 @@ class SubmissionHandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(any("بازخورد AI فعلاً ممکن نیست" in answer for answer in message.answers))
 
     async def test_file_download_failure_is_reported_without_verification(self):
-        document = SimpleNamespace(file_name="solution.py", file_size=20, download=AsyncMock(side_effect=OSError("network")))
+        document = Document(file_id="file-id", file_unique_id="unique-id", file_name="solution.py", file_size=20)
+        bot = SimpleNamespace(download=AsyncMock(side_effect=OSError("network")))
         message = FakeMessage(document=document)
+        message.bot = bot
         self._start_database_mocks()
         verifier = patch.object(submission, "verify_submission", AsyncMock())
         verifier_mock = verifier.start()
@@ -325,38 +330,46 @@ class SubmissionHandlerTests(unittest.IsolatedAsyncioTestCase):
 
         await submission.handle_submission(message, self.state)
 
+        bot.download.assert_awaited_once_with(document, destination=bot.download.await_args.kwargs["destination"])
         verifier_mock.assert_not_awaited()
         self.assertTrue(any("قابل خواندن نبود" in answer for answer in message.answers))
         self.assertTrue(self.state.cleared)
 
     async def test_declared_oversized_file_is_rejected_before_download(self):
-        document = SimpleNamespace(file_name="solution.py", file_size=200_001, download=AsyncMock())
+        document = Document(file_id="file-id", file_unique_id="unique-id", file_name="solution.py", file_size=200_001)
+        bot = SimpleNamespace(download=AsyncMock())
         message = FakeMessage(document=document)
+        message.bot = bot
         self._start_database_mocks()
 
         await submission.handle_submission(message, self.state)
 
-        document.download.assert_not_awaited()
+        bot.download.assert_not_awaited()
         self.assertTrue(any("خیلی بزرگ" in answer for answer in message.answers))
         self.assertTrue(self.state.cleared)
 
     async def test_unsupported_file_extension_is_rejected(self):
-        document = SimpleNamespace(file_name="payload.exe", file_size=10, download=AsyncMock())
+        document = Document(file_id="file-id", file_unique_id="unique-id", file_name="payload.exe", file_size=10)
+        bot = SimpleNamespace(download=AsyncMock())
         message = FakeMessage(document=document)
+        message.bot = bot
         self._start_database_mocks()
 
         await submission.handle_submission(message, self.state)
 
-        document.download.assert_not_awaited()
+        bot.download.assert_not_awaited()
         self.assertTrue(any("پشتیبانی نمی‌شود" in answer for answer in message.answers))
         self.assertTrue(self.state.cleared)
 
-    async def test_valid_python_file_is_downloaded_and_submitted(self):
-        async def write_submission(destination_file):
-            Path(destination_file).write_text("print('solution')", encoding="utf-8")
+    async def test_valid_python_file_uses_aiogram_bot_download_and_is_submitted(self):
+        async def write_submission(file, destination=None, **kwargs):
+            self.assertIs(file, document)
+            Path(destination).write_text("print('solution')", encoding="utf-8")
 
-        document = SimpleNamespace(file_name="solution.py", file_size=20, download=write_submission)
+        document = Document(file_id="file-id", file_unique_id="unique-id", file_name="solution.py", file_size=20)
+        bot = SimpleNamespace(download=AsyncMock(side_effect=write_submission))
         message = FakeMessage(document=document)
+        message.bot = bot
         self._start_database_mocks()
         verifier = patch.object(submission, "verify_submission", AsyncMock(return_value={"ok": True, "score": 1, "reason": ""}))
         reviewer = patch.object(submission, "review_code_structured", AsyncMock(return_value=(self.feedback, False)))
@@ -367,6 +380,9 @@ class SubmissionHandlerTests(unittest.IsolatedAsyncioTestCase):
 
         await submission.handle_submission(message, self.state)
 
+        bot.download.assert_awaited_once()
+        self.assertIs(bot.download.await_args.args[0], document)
+        self.assertEqual(bot.download.await_args.kwargs["destination"].split("\\\\")[-1], "submission.txt")
         verifier_mock.assert_awaited_once_with(self.user, self.challenge, "print('solution')")
         reviewer_mock.assert_awaited_once()
         self.assertTrue(self.state.cleared)
@@ -387,21 +403,24 @@ class SubmissionHandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(any("خطایی" in answer for answer in message.answers))
 
     async def test_actual_download_size_is_enforced(self):
-        async def write_oversized(destination_file):
-            Path(destination_file).write_bytes(b"x" * 200_001)
+        async def write_oversized(file, destination=None, **kwargs):
+            Path(destination).write_bytes(b"x" * 200_001)
 
-        document = SimpleNamespace(download=write_oversized)
-        result = await submission._read_document_text(SimpleNamespace(document=document))
+        document = Document(file_id="file-id", file_unique_id="unique-id")
+        bot = SimpleNamespace(download=write_oversized)
+        result = await submission._read_document_text(SimpleNamespace(document=document, bot=bot))
         self.assertIsNone(result)
 
     async def test_user_filename_cannot_escape_temporary_directory(self):
         with tempfile.TemporaryDirectory() as outside:
             target = Path(outside, "escaped.txt")
-            async def write_submission(destination_file):
-                Path(destination_file).write_text("print('safe')", encoding="utf-8")
 
-            document = SimpleNamespace(file_name="../../escaped.txt", download=write_submission)
-            result = await submission._read_document_text(SimpleNamespace(document=document))
+            async def write_submission(file, destination=None, **kwargs):
+                Path(destination).write_text("print('safe')", encoding="utf-8")
+
+            document = Document(file_id="file-id", file_unique_id="unique-id", file_name="../../escaped.txt")
+            bot = SimpleNamespace(download=write_submission)
+            result = await submission._read_document_text(SimpleNamespace(document=document, bot=bot))
 
             self.assertEqual(result, "print('safe')")
             self.assertFalse(target.exists())
