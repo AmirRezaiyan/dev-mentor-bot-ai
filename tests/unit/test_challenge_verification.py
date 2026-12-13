@@ -22,6 +22,7 @@ class SubmissionVerificationTests(unittest.IsolatedAsyncioTestCase):
             '{"ok":"false","score":0.99,"reason":"Not solved"}'
         )
         self.assertFalse(result["ok"])
+        self.assertFalse(result["valid"])
         self.assertEqual(result["score"], 0.0)
 
     async def test_string_true_is_rejected_instead_of_becoming_truthy(self):
@@ -29,6 +30,7 @@ class SubmissionVerificationTests(unittest.IsolatedAsyncioTestCase):
             '{"ok":"true","score":1.0,"reason":"Solved"}'
         )
         self.assertFalse(result["ok"])
+        self.assertFalse(result["valid"])
         self.assertEqual(result["score"], 0.0)
 
     async def test_real_boolean_false_is_preserved(self):
@@ -36,6 +38,7 @@ class SubmissionVerificationTests(unittest.IsolatedAsyncioTestCase):
             '{"ok":false,"score":0.1,"reason":"Not solved"}'
         )
         self.assertFalse(result["ok"])
+        self.assertTrue(result["valid"])
         self.assertEqual(result["score"], 0.1)
 
     async def test_real_boolean_true_is_preserved(self):
@@ -43,7 +46,46 @@ class SubmissionVerificationTests(unittest.IsolatedAsyncioTestCase):
             '{"ok":true,"score":0.9,"reason":"Solved"}'
         )
         self.assertTrue(result["ok"])
+        self.assertTrue(result["valid"])
         self.assertEqual(result["score"], 0.9)
+
+
+    async def test_invalid_json_never_uses_title_keyword_or_length_heuristics(self):
+        challenge = SimpleNamespace(title="Build a binary search tree", description="Implement insertion.")
+        submission_text = "binary search tree " + ("unrelated text " * 30)
+        with patch.object(
+            challenge_service._provider_manager,
+            "generate_with_fallback",
+            AsyncMock(return_value="I cannot return JSON right now"),
+        ):
+            result = await challenge_service.verify_submission(
+                SimpleNamespace(telegram_id=123), challenge, submission_text
+            )
+
+        self.assertFalse(result["ok"])
+        self.assertFalse(result["valid"])
+        self.assertEqual(result["score"], 0.0)
+
+    async def test_non_finite_or_out_of_range_scores_are_invalid(self):
+        for score in ("NaN", "Infinity", -0.1, 1.1, "0.9", True):
+            with self.subTest(score=score):
+                import json
+                raw = json.dumps({"ok": True, "score": score, "reason": "Looks good"})
+                result = await self._verify(raw)
+                self.assertFalse(result["ok"])
+                self.assertFalse(result["valid"])
+                self.assertEqual(result["score"], 0.0)
+
+    async def test_missing_or_non_string_reason_is_invalid(self):
+        for payload in (
+            '{"ok": true, "score": 0.9}',
+            '{"ok": true, "score": 0.9, "reason": 123}',
+        ):
+            with self.subTest(payload=payload):
+                result = await self._verify(payload)
+                self.assertFalse(result["ok"])
+                self.assertFalse(result["valid"])
+
 
 
 if __name__ == "__main__":

@@ -213,9 +213,16 @@ async def handle_submission(message: Message, state: FSMContext):
         await answer_and_clear("⚠️ خطایی هنگام بررسی کد رخ داد — بعداً تلاش کن.")
         return
 
-    if not isinstance(verdict, dict) or not isinstance(verdict.get("ok"), bool):
+    if (
+        not isinstance(verdict, dict)
+        or not isinstance(verdict.get("ok"), bool)
+        or verdict.get("valid", True) is not True
+    ):
         await release_claim()
-        await answer_and_clear("⚠️ پاسخ بررسی کد معتبر نبود — لطفاً دوباره تلاش کن.")
+        await update_progress(
+            "⚠️ ارزیابی این ارسال قابل‌اعتماد نبود و هیچ تلاشی ثبت نشد. "
+            "لطفاً کمی بعد کد را دوباره بفرست یا /cancel را اجرا کن."
+        )
         return
 
     ok = verdict["ok"]

@@ -239,6 +239,25 @@ class SubmissionHandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.state.cleared)
         self.assertFalse(any("تبریک" in answer for answer in message.answers))
 
+    async def test_invalid_verifier_result_is_not_recorded_as_a_failed_attempt(self):
+        database_mocks = self._start_database_mocks()
+        verifier = patch.object(
+            submission,
+            "verify_submission",
+            AsyncMock(return_value={"ok": False, "score": 0.0, "reason": "invalid", "valid": False}),
+        )
+        verifier.start()
+        self.addCleanup(verifier.stop)
+        message = FakeMessage(text="print('solution')")
+
+        await submission.handle_submission(message, self.state)
+
+        database_mocks[-2].assert_called_once()
+        database_mocks[-1].assert_not_called()
+        self.failed_submission_recorder_mock.assert_not_called()
+        self.assertFalse(self.state.cleared)
+        self.assertTrue(any("هیچ تلاشی ثبت نشد" in answer for answer in message.answers))
+
     async def test_malformed_finalizer_result_is_never_reported_as_success(self):
         database_mocks = self._start_database_mocks()
         database_mocks[-1].return_value = {"created": True, "streak": "two"}

@@ -1,4 +1,5 @@
 import json
+import math
 import textwrap
 import logging
 import time
@@ -717,36 +718,40 @@ async def verify_submission(user: BotUser, daily_challenge: DailyChallenge, subm
                 logger.exception("Failed to parse verifier JSON: %s", e)
                 parsed = None
 
-    if isinstance(parsed, dict):
-        raw_ok = parsed.get("ok")
-        if not isinstance(raw_ok, bool):
-            logger.warning("Verifier returned a non-boolean ok value; rejecting evaluation")
-            return {
-                "ok": False,
-                "score": 0.0,
-                "reason": "The verifier returned an invalid result; please retry.",
-            }
-        ok = raw_ok
-        try:
-            score = float(parsed.get("score", 0.0))
-        except (TypeError, ValueError):
-            score = 0.0
-        reason = str(parsed.get("reason", ""))[:1000]
-        return {"ok": ok, "score": max(0.0, min(1.0, score)), "reason": reason}
+    if not isinstance(parsed, dict):
+        logger.warning("Verifier did not return valid JSON; refusing heuristic acceptance")
+        return {
+            "ok": False,
+            "score": 0.0,
+            "reason": "ارزیابی قابل‌اعتماد دریافت نشد؛ لطفاً کمی بعد دوباره ارسال کن.",
+            "valid": False,
+        }
 
-    title = (daily_challenge.title or "").lower()
-    words = [w for w in title.replace("_", " ").split() if len(w) > 3][:6]
-    if not words:
-        ok = len(submission_text) > 40
-        score = 0.6 if ok else 0.0
-        reason = "Fallback: no title keywords; judged by length."
-        return {"ok": ok, "score": score, "reason": reason}
+    raw_ok = parsed.get("ok")
+    raw_score = parsed.get("score")
+    reason = parsed.get("reason", "")
+    if (
+        not isinstance(raw_ok, bool)
+        or isinstance(raw_score, bool)
+        or not isinstance(raw_score, (int, float))
+        or not math.isfinite(float(raw_score))
+        or not 0.0 <= float(raw_score) <= 1.0
+        or not isinstance(reason, str)
+    ):
+        logger.warning("Verifier returned a malformed evaluation; refusing to record it")
+        return {
+            "ok": False,
+            "score": 0.0,
+            "reason": "پاسخ ارزیاب معتبر نبود؛ لطفاً کمی بعد دوباره ارسال کن.",
+            "valid": False,
+        }
 
-    found = sum(1 for w in words if w in submission_text.lower())
-    score = found / max(1, len(words))
-    ok = score >= 0.5 or (len(submission_text) > 200 and score > 0.25)
-    reason = f"Fallback: matched {found}/{len(words)} title keywords."
-    return {"ok": ok, "score": float(score), "reason": reason}
+    return {
+        "ok": raw_ok,
+        "score": float(raw_score),
+        "reason": reason[:1000],
+        "valid": True,
+    }
 
 
 async def generate_challenge_from_profile(language: str, experience: str, goal: str) -> Optional[Dict[str, Any]]:
