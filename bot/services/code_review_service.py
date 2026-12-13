@@ -144,6 +144,7 @@ async def review_code_structured(
     user_level: str | None = "junior",
     *,
     telegram_id: int | None = None,
+    submission_event_id: int | None = None,
 ):
     """
     Generate structured feedback via Gemini and save CodeFeedback.
@@ -295,6 +296,7 @@ async def review_code_structured(
                 challenge.pk,
                 skill_gaps,
                 source="local" if used_local else "ai",
+                submission_event_id=submission_event_id,
             )
         return fb
 

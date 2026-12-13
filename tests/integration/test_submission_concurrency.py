@@ -553,7 +553,11 @@ class SubmissionConcurrencyTests(unittest.IsolatedAsyncioTestCase):
 
         attempt_count = await sync_to_async(ChallengeAttempt.objects.filter(user=user, date=today).count)()
         claim_count = await sync_to_async(SubmissionClaim.objects.filter(user=user, date=today).count)()
-        self.assertEqual(result, {"created": True, "streak": 1})
+        self.assertTrue(result["created"])
+        self.assertEqual(result["streak"], 1)
+        self.assertIsInstance(result["processed_event_id"], int)
+        event = await sync_to_async(ProcessedSubmissionEvent.objects.get)(pk=result["processed_event_id"])
+        self.assertTrue(event.was_successful)
         self.assertEqual(attempt_count, 1)
         self.assertEqual(claim_count, 0)
 

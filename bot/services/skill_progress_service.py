@@ -1,11 +1,13 @@
 """Persistence and aggregation for evidence-based per-skill progress."""
 
-from datetime import timedelta
-
 from django.db import IntegrityError, transaction
-from django.utils import timezone
 
-from bot.models import LearningSkill, SkillAssessment, UserSkillProgress
+from bot.models import (
+    LearningSkill,
+    ProcessedSubmissionEvent,
+    SkillAssessment,
+    UserSkillProgress,
+)
 from bot.skill_taxonomy import SKILL_CATALOG
 
 
@@ -26,9 +28,28 @@ def _trend_for(values):
 
 
 @transaction.atomic
-def record_skill_assessments_sync(user_id: int, challenge_id: int, skill_gaps: list, source: str = "ai") -> int:
-    """Persist validated gaps and refresh aggregates atomically and idempotently."""
-    now = timezone.now()
+def record_skill_assessments_sync(
+    user_id: int,
+    challenge_id: int,
+    skill_gaps: list,
+    source: str = "ai",
+    *,
+    submission_event_id: int | None = None,
+) -> int:
+    """Persist validated gaps once per submission event and refresh user aggregates.
+
+    Supplying a submission event distinguishes separate attempts on the same challenge.
+    Omitting it preserves the legacy challenge-level idempotency behavior.
+    """
+    if submission_event_id is not None:
+        event_exists = ProcessedSubmissionEvent.objects.filter(
+            pk=submission_event_id,
+            challenge_id=challenge_id,
+            challenge__user_id=user_id,
+        ).exists()
+        if not event_exists:
+            raise ValueError("Submission event does not belong to this user's challenge.")
+
     created = []
     for gap in skill_gaps:
         definition = SKILL_CATALOG.get(gap.get("skill"))
@@ -43,23 +64,35 @@ def record_skill_assessments_sync(user_id: int, challenge_id: int, skill_gaps: l
                 "aliases": list(definition.aliases),
             },
         )
+
+        if submission_event_id is None:
+            lookup = {
+                "user_id": user_id,
+                "challenge_id": challenge_id,
+                "skill": skill,
+            }
+        else:
+            lookup = {
+                "submission_event_id": submission_event_id,
+                "skill": skill,
+            }
+
+        defaults = {
+            "user_id": user_id,
+            "challenge_id": challenge_id,
+            "severity": gap["severity"],
+            "confidence": gap["confidence"],
+            "evidence": gap.get("evidence", "")[:500],
+            "source": source if source in {"ai", "local"} else "ai",
+        }
         try:
             assessment, was_created = SkillAssessment.objects.get_or_create(
-                user_id=user_id,
-                challenge_id=challenge_id,
-                skill=skill,
-                defaults={
-                    "severity": gap["severity"],
-                    "confidence": gap["confidence"],
-                    "evidence": gap.get("evidence", "")[:500],
-                    "source": source if source in {"ai", "local"} else "ai",
-                },
+                **lookup,
+                defaults=defaults,
             )
         except IntegrityError:
             was_created = False
-            assessment = SkillAssessment.objects.filter(
-                user_id=user_id, challenge_id=challenge_id, skill=skill
-            ).first()
+            assessment = SkillAssessment.objects.filter(**lookup).first()
         if was_created and assessment:
             created.append(skill)
 

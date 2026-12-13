@@ -468,7 +468,7 @@ def _record_failed_submission_atomic(
 
     try:
         with transaction.atomic():
-            ProcessedSubmissionEvent.objects.create(
+            processed_event = ProcessedSubmissionEvent.objects.create(
                 challenge=challenge,
                 chat_id=chat_id,
                 message_id=message_id,
@@ -501,6 +501,7 @@ def _record_failed_submission_atomic(
         "recorded": True,
         "failed_submission_count": challenge.failed_submission_count,
         "difficulty_change": difficulty_change,
+        "processed_event_id": processed_event.pk,
     }
 
 
@@ -585,7 +586,7 @@ def _finalize_submission_atomic(
                 date=submission_date,
                 challenge_key=challenge_key,
             )
-            ProcessedSubmissionEvent.objects.create(
+            processed_event = ProcessedSubmissionEvent.objects.create(
                 challenge=daily_challenge,
                 chat_id=chat_id,
                 message_id=message_id,
@@ -622,6 +623,7 @@ def _finalize_submission_atomic(
     result = {
         "created": True,
         "streak": _compute_streak_sync(attempt.user, upto_date=submission_date),
+        "processed_event_id": processed_event.pk,
     }
     if difficulty_change is not None:
         result["difficulty_change"] = difficulty_change

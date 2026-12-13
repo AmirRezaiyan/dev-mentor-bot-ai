@@ -292,6 +292,13 @@ class SkillAssessment(models.Model):
 
     user = models.ForeignKey(BotUser, on_delete=models.CASCADE, related_name="skill_assessments")
     challenge = models.ForeignKey(DailyChallenge, on_delete=models.CASCADE, related_name="skill_assessments")
+    submission_event = models.ForeignKey(
+        ProcessedSubmissionEvent,
+        on_delete=models.CASCADE,
+        related_name="skill_assessments",
+        null=True,
+        blank=True,
+    )
     skill = models.ForeignKey(LearningSkill, on_delete=models.PROTECT, related_name="assessments")
     severity = models.CharField(max_length=8, choices=SEVERITY_CHOICES)
     confidence = models.FloatField()
@@ -301,7 +308,16 @@ class SkillAssessment(models.Model):
 
     class Meta:
         constraints = [
-            models.UniqueConstraint(fields=("user", "challenge", "skill"), name="unique_skill_assessment_per_challenge"),
+            models.UniqueConstraint(
+                fields=("user", "challenge", "skill"),
+                condition=Q(submission_event__isnull=True),
+                name="unique_legacy_skill_assessment",
+            ),
+            models.UniqueConstraint(
+                fields=("submission_event", "skill"),
+                condition=Q(submission_event__isnull=False),
+                name="unique_event_skill_assessment",
+            ),
             models.CheckConstraint(condition=Q(confidence__gte=0.0, confidence__lte=1.0), name="skillassessment_confidence_range"),
         ]
         indexes = [

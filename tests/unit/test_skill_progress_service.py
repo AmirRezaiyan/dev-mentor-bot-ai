@@ -2,8 +2,18 @@ from unittest import TestCase
 from uuid import uuid4
 
 from tests import support
-from bot.models import BotUser, DailyChallenge, LearningSkill, SkillAssessment, UserSkillProgress
-from bot.services.skill_progress_service import record_skill_assessments_sync, get_priority_skill_gaps_sync
+from bot.models import (
+    BotUser,
+    DailyChallenge,
+    LearningSkill,
+    ProcessedSubmissionEvent,
+    SkillAssessment,
+    UserSkillProgress,
+)
+from bot.services.skill_progress_service import (
+    get_priority_skill_gaps_sync,
+    record_skill_assessments_sync,
+)
 
 
 class SkillProgressServiceTests(TestCase):
@@ -11,6 +21,14 @@ class SkillProgressServiceTests(TestCase):
         self.user = BotUser.objects.create(telegram_id=900000 + int(uuid4().hex[:6], 16))
         self.challenge = DailyChallenge.objects.create(
             user=self.user, title="Test challenge", description="Test", challenge_key=f"test-{uuid4().hex}",
+        )
+
+    def _event(self, message_id: int, *, was_successful: bool = False):
+        return ProcessedSubmissionEvent.objects.create(
+            challenge=self.challenge,
+            chat_id=self.user.telegram_id,
+            message_id=message_id,
+            was_successful=was_successful,
         )
 
     def test_assessments_create_canonical_skill_and_aggregate(self):
@@ -22,16 +40,77 @@ class SkillProgressServiceTests(TestCase):
         assessment = SkillAssessment.objects.get(user=self.user, challenge=self.challenge, skill=skill)
         progress = UserSkillProgress.objects.get(user=self.user, skill=skill)
         self.assertEqual(assessment.evidence, "No edge tests")
+        self.assertIsNone(assessment.submission_event_id)
         self.assertEqual(progress.assessment_count, 1)
         self.assertAlmostEqual(progress.mastery_score, 0.28)
         self.assertAlmostEqual(progress.weakness_score, 0.72)
 
-    def test_same_challenge_assessment_is_idempotent(self):
+    def test_same_legacy_challenge_assessment_is_idempotent(self):
         gaps = [{"skill": "error_handling", "severity": "medium", "confidence": 0.8, "evidence": "Missing handling"}]
         self.assertEqual(record_skill_assessments_sync(self.user.pk, self.challenge.pk, gaps), 1)
         self.assertEqual(record_skill_assessments_sync(self.user.pk, self.challenge.pk, gaps), 0)
         self.assertEqual(SkillAssessment.objects.filter(user=self.user).count(), 1)
         self.assertEqual(UserSkillProgress.objects.get(user=self.user).assessment_count, 1)
+
+    def test_each_submission_event_updates_progress_and_duplicate_event_is_ignored(self):
+        first_event = self._event(1)
+        second_event = self._event(2, was_successful=True)
+        first_gap = [{
+            "skill": "testing",
+            "severity": "high",
+            "confidence": 0.9,
+            "evidence": "The first attempt omitted edge-case tests",
+        }]
+        improved_gap = [{
+            "skill": "testing",
+            "severity": "low",
+            "confidence": 0.9,
+            "evidence": "The next attempt added meaningful tests",
+        }]
+
+        self.assertEqual(record_skill_assessments_sync(
+            self.user.pk, self.challenge.pk, first_gap, submission_event_id=first_event.pk
+        ), 1)
+        progress = UserSkillProgress.objects.get(user=self.user, skill__key="testing")
+        first_mastery = progress.mastery_score
+        self.assertAlmostEqual(first_mastery, 0.28)
+
+        self.assertEqual(record_skill_assessments_sync(
+            self.user.pk, self.challenge.pk, improved_gap, submission_event_id=second_event.pk
+        ), 1)
+        progress.refresh_from_db()
+        self.assertEqual(progress.assessment_count, 2)
+        self.assertGreater(progress.mastery_score, first_mastery)
+        self.assertEqual(
+            SkillAssessment.objects.filter(user=self.user, challenge=self.challenge).count(),
+            2,
+        )
+
+        self.assertEqual(record_skill_assessments_sync(
+            self.user.pk, self.challenge.pk, first_gap, submission_event_id=second_event.pk
+        ), 0)
+        progress.refresh_from_db()
+        self.assertEqual(progress.assessment_count, 2)
+
+    def test_event_cannot_be_attached_to_another_users_challenge(self):
+        other_user = BotUser.objects.create(telegram_id=900000 + int(uuid4().hex[:6], 16))
+        other_challenge = DailyChallenge.objects.create(
+            user=other_user, title="Other challenge", challenge_key=f"other-{uuid4().hex}",
+        )
+        other_event = ProcessedSubmissionEvent.objects.create(
+            challenge=other_challenge,
+            chat_id=other_user.telegram_id,
+            message_id=3,
+            was_successful=False,
+        )
+
+        with self.assertRaisesRegex(ValueError, "does not belong"):
+            record_skill_assessments_sync(
+                self.user.pk,
+                self.challenge.pk,
+                [{"skill": "testing", "severity": "high", "confidence": 0.9, "evidence": "No tests"}],
+                submission_event_id=other_event.pk,
+            )
 
     def test_priority_query_returns_only_observed_weak_skills(self):
         record_skill_assessments_sync(self.user.pk, self.challenge.pk, [
@@ -41,3 +120,6 @@ class SkillProgressServiceTests(TestCase):
         self.assertEqual([item.skill.key for item in priorities], ["testing"])
 
 
+if __name__ == "__main__":
+    import unittest
+    unittest.main()

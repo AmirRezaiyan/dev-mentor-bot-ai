@@ -270,6 +270,7 @@ async def handle_submission(message: Message, state: FSMContext):
                     submission_text,
                     user_level=user.experience_level or "junior",
                     telegram_id=user.telegram_id,
+                    submission_event_id=failure_result.get("processed_event_id"),
                 )
                 if failed_feedback.skill_gaps:
                     gap_names = ", ".join(
@@ -359,6 +360,7 @@ async def handle_submission(message: Message, state: FSMContext):
             submission_text,
             user_level=user.experience_level or "junior",
             telegram_id=user.telegram_id,
+            submission_event_id=result.get("processed_event_id"),
         )
         await update_progress(
             format_submission_feedback(feedback_obj, streak, used_local, score, reason)
