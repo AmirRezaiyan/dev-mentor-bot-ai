@@ -330,7 +330,9 @@ class SubmissionHandlerTests(unittest.IsolatedAsyncioTestCase):
 
         await submission.handle_submission(message, self.state)
 
-        bot.download.assert_awaited_once_with(document, destination=bot.download.await_args.kwargs["destination"])
+        bot.download.assert_awaited_once()
+        self.assertIs(bot.download.await_args.args[0], document)
+        self.assertEqual(Path(bot.download.await_args.kwargs["destination"]).name, "submission.txt")
         verifier_mock.assert_not_awaited()
         self.assertTrue(any("قابل خواندن نبود" in answer for answer in message.answers))
         self.assertTrue(self.state.cleared)
@@ -382,7 +384,7 @@ class SubmissionHandlerTests(unittest.IsolatedAsyncioTestCase):
 
         bot.download.assert_awaited_once()
         self.assertIs(bot.download.await_args.args[0], document)
-        self.assertEqual(bot.download.await_args.kwargs["destination"].split("\\\\")[-1], "submission.txt")
+        self.assertEqual(Path(bot.download.await_args.kwargs["destination"]).name, "submission.txt")
         verifier_mock.assert_awaited_once_with(self.user, self.challenge, "print('solution')")
         reviewer_mock.assert_awaited_once()
         self.assertTrue(self.state.cleared)
