@@ -33,11 +33,29 @@ if _genai_mod and API_KEY:
         logger.debug("genai configure failed; will try client-based creation")
 
 
-async def call_gemini(prompt: str, preferred_model: str | None = None) -> str:
+async def call_gemini(
+    prompt: str,
+    preferred_model: str | None = None,
+    *,
+    telegram_id: int | None = None,
+) -> str:
     """
     Robust wrapper supporting several genai SDK shapes.
     Returns raw text or an error message.
     """
+    if telegram_id is not None:
+        from bot.services.ai_rate_limit_service import (
+            AI_RATE_LIMIT_MESSAGE,
+            AI_RATE_LIMIT_UNAVAILABLE_MESSAGE,
+            allow_ai_request,
+        )
+
+        allowed = await allow_ai_request(telegram_id)
+        if allowed is False:
+            return AI_RATE_LIMIT_MESSAGE
+        if allowed is None:
+            return AI_RATE_LIMIT_UNAVAILABLE_MESSAGE
+
     if _genai_mod is None:
         msgs = ", ".join([p for p, _ in _import_errs])
         return f"⚠️ Gemini SDK not available ({msgs}). Set GEMINI_API_KEY and install google.genai." \

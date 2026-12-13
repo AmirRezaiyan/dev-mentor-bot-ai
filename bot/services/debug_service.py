@@ -57,7 +57,12 @@ def _split_code_and_instruction(text: str) -> tuple[str, str]:
     return code_block, instr
 
 
-async def debug_code_prompt(code_text: str, language_hint: Optional[str] = None) -> str:
+async def debug_code_prompt(
+    code_text: str,
+    language_hint: Optional[str] = None,
+    *,
+    telegram_id: int | None = None,
+) -> str:
     lang = language_hint or ""
     code_block, user_instr = _split_code_and_instruction(code_text)
 
@@ -80,7 +85,7 @@ async def debug_code_prompt(code_text: str, language_hint: Optional[str] = None)
     prompt = "\n\n".join(prompt_parts)
 
     try:
-        resp = await call_gemini(prompt)
+        resp = await call_gemini(prompt, telegram_id=telegram_id)
         return resp
     except Exception as exc:
         logger.exception("debug_code_prompt failed: %s", exc)

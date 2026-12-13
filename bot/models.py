@@ -251,6 +251,22 @@ class ProcessedSubmissionEvent(models.Model):
         ]
         
         
+class AIRequestBucket(models.Model):
+    """Database-backed fixed-minute request counter shared by all bot workers."""
+
+    telegram_id = models.BigIntegerField()
+    window_start = models.DateTimeField()
+    request_count = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("telegram_id", "window_start"), name="unique_ai_request_user_window"),
+        ]
+        indexes = [
+            models.Index(fields=("window_start",), name="bot_ai_bucket_window"),
+        ]
+
+
 class CodeFeedback(models.Model):
     user = models.ForeignKey(BotUser, on_delete=models.CASCADE)
     challenge = models.ForeignKey(DailyChallenge, on_delete=models.CASCADE)

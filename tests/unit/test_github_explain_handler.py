@@ -47,7 +47,7 @@ class GitHubExplainHandlerTests(unittest.IsolatedAsyncioTestCase):
     async def test_command_accepts_a_valid_repository_url(self):
         message = FakeMessage(text="/explain_github https://github.com/acme/widget")
         await github_explain.explain_github_command(message)
-        self.service.assert_awaited_once_with("https://github.com/acme/widget")
+        self.service.assert_awaited_once_with("https://github.com/acme/widget", telegram_id=1)
         self.assertEqual(message.answers[-1], "<b>🔎 توضیح مخزن</b>\n\nproject summary")
 
     async def test_command_rejects_invalid_url_without_calling_service(self):

@@ -152,7 +152,10 @@ async def personalize_template(
     """Return validated personalized nodes and whether deterministic fallback was used."""
     prompt = build_personalization_prompt(user, template, known_skill_keys, completed_skill_keys)
     try:
-        raw = await _provider_manager.generate_with_fallback(prompt)
+        raw = await _provider_manager.generate_with_fallback(
+            prompt,
+            telegram_id=getattr(user, "telegram_id", None),
+        )
         return parse_personalization_response(raw or "", template), False
     except Exception:
         logger.exception("Roadmap personalization failed; using trusted template key=%s", template.key)

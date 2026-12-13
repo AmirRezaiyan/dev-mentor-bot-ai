@@ -171,7 +171,7 @@ def _fetch_repo_context(owner: str, repo: str):
     return meta, default_branch, readme, top, picks
 
 
-async def explain_github_repo(url: str) -> str:
+async def explain_github_repo(url: str, *, telegram_id: int | None = None) -> str:
     """Given a GitHub repo URL, fetch README and a few files and ask Gemini to explain the project."""
     parsed = _parse_github_repo(url)
     if not parsed:
@@ -209,7 +209,7 @@ async def explain_github_repo(url: str) -> str:
     )
 
     try:
-        result = await call_gemini(prompt)
+        result = await call_gemini(prompt, telegram_id=telegram_id)
     except Exception as exc:
         logger.exception("Gemini failed to explain repository %s/%s: %s", owner, repo, exc)
         result = ""

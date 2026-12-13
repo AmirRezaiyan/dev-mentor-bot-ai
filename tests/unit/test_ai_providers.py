@@ -1,8 +1,9 @@
 import json
 import unittest
+from unittest.mock import AsyncMock, patch
 
 from tests import support
-from bot.ai.providers import MockProvider
+from bot.ai.providers import MockProvider, ProviderManager
 
 
 class MockProviderDifficultyTests(unittest.IsolatedAsyncioTestCase):
@@ -32,6 +33,28 @@ class MockProviderDifficultyTests(unittest.IsolatedAsyncioTestCase):
 
         with self.assertRaisesRegex(ValueError, "explicit"):
             await provider.generate(prompt)
+
+    async def test_provider_manager_blocks_limited_user_before_calling_any_provider(self):
+        manager = ProviderManager(provider_names=["mock"])
+        with patch(
+            "bot.services.ai_rate_limit_service.allow_ai_request",
+            new=AsyncMock(return_value=False),
+        ) as limiter:
+            result = await manager.generate_with_fallback("test prompt", telegram_id=123)
+
+        limiter.assert_awaited_once_with(123)
+        self.assertIn("محدودیت درخواست‌های هوش مصنوعی", result)
+
+    async def test_provider_manager_fails_closed_when_limiter_storage_is_unavailable(self):
+        manager = ProviderManager(provider_names=["mock"])
+        with patch(
+            "bot.services.ai_rate_limit_service.allow_ai_request",
+            new=AsyncMock(return_value=None),
+        ) as limiter:
+            result = await manager.generate_with_fallback("test prompt", telegram_id=123)
+
+        limiter.assert_awaited_once_with(123)
+        self.assertIn("امکان بررسی محدودیت", result)
 
 
 if __name__ == "__main__":

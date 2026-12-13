@@ -143,7 +143,20 @@ class ProviderManager:
         self.retry_max = int(_get_setting("AI_RETRY_MAX", 2))
         self.request_timeout = int(_get_setting("AI_REQUEST_TIMEOUT", 12))
 
-    async def generate_with_fallback(self, prompt: str) -> str:
+    async def generate_with_fallback(self, prompt: str, *, telegram_id: int | None = None) -> str:
+        if telegram_id is not None:
+            from bot.services.ai_rate_limit_service import (
+                AI_RATE_LIMIT_MESSAGE,
+                AI_RATE_LIMIT_UNAVAILABLE_MESSAGE,
+                allow_ai_request,
+            )
+
+            allowed = await allow_ai_request(telegram_id)
+            if allowed is False:
+                return AI_RATE_LIMIT_MESSAGE
+            if allowed is None:
+                return AI_RATE_LIMIT_UNAVAILABLE_MESSAGE
+
         last_exc = None
         for provider in self.providers:
             name = provider.__class__.__name__

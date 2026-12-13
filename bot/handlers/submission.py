@@ -269,6 +269,7 @@ async def handle_submission(message: Message, state: FSMContext):
                     dc.challenge_key,
                     submission_text,
                     user_level=user.experience_level or "junior",
+                    telegram_id=user.telegram_id,
                 )
                 if failed_feedback.skill_gaps:
                     gap_names = ", ".join(
@@ -352,7 +353,13 @@ async def handle_submission(message: Message, state: FSMContext):
     await state.clear()
 
     try:
-        feedback_obj, used_local = await review_code_structured(user.id, dc.challenge_key, submission_text, user_level=user.experience_level or "junior")
+        feedback_obj, used_local = await review_code_structured(
+            user.id,
+            dc.challenge_key,
+            submission_text,
+            user_level=user.experience_level or "junior",
+            telegram_id=user.telegram_id,
+        )
         await update_progress(
             format_submission_feedback(feedback_obj, streak, used_local, score, reason)
             + (f"\n\n{completion_notices}" if completion_notices else ""),

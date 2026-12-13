@@ -257,7 +257,7 @@ Copy the file only when you do not already have a configured ".env", so you do n
 | `GEMINI_API_KEY` | Optional unless you want Gemini AI calls. With the default non-strict AI configuration, the mock provider can be used as fallback. |
 | `AI_PROVIDER_ORDER` | Optional comma-separated provider order (`gemini`, `mock`); defaults to `gemini`. |
 | `AI_STRICT` | Optional; defaults to `0`. Only the exact value `1` disables the mock fallback. |
-| `AI_RATE_LIMIT_PER_MINUTE` | Optional positive integer; defaults to `30` requests per user per minute. |
+| `AI_RATE_LIMIT_PER_MINUTE` | Optional positive integer; defaults to `30` AI requests per user per fixed 60-second window, shared across challenges, reviews, advice, Roadmaps, debugging, and GitHub explanations. The counter is stored in the application database, so separate bot workers share the same limit. |
 | `AI_REQUEST_TIMEOUT` | Optional positive integer number of seconds; defaults to `12`. |
 | `AI_RETRY_MAX` | Optional non-negative integer retries per provider; defaults to `2`. Set to `0` to disable retries. |
 | `GITHUB_EXPLAIN_COOLDOWN_SECONDS` | Optional positive integer per-user cooldown; defaults to `30` seconds. GitHub analysis does not require a GitHub token. |
@@ -320,6 +320,10 @@ Tracks daily challenge completion.
 - Score
 - AI feedback
 - Attempt timestamp
+
+"AIRequestBucket"
+
+Stores the shared per-user AI request counters for fixed 60-second windows.
 
 "CodeFeedback"
 

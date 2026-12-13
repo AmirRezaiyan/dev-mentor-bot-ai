@@ -137,7 +137,14 @@ def _extract_model_names_from_text(text: str) -> list[str]:
     return out
 
 
-async def review_code_structured(user_id: int, challenge_key: str, code_text: str, user_level: str | None = "junior"):
+async def review_code_structured(
+    user_id: int,
+    challenge_key: str,
+    code_text: str,
+    user_level: str | None = "junior",
+    *,
+    telegram_id: int | None = None,
+):
     """
     Generate structured feedback via Gemini and save CodeFeedback.
     If Gemini fails to return parsable JSON, fallback to a local reviewer.
@@ -160,7 +167,7 @@ async def review_code_structured(user_id: int, challenge_key: str, code_text: st
 
     meta = await _get_challenge_meta()
     prompt = build_code_review_prompt(meta["title"], meta["description"], code_text, user_level or "junior")
-    raw = await call_gemini(prompt)
+    raw = await call_gemini(prompt, telegram_id=telegram_id)
 
     used_local = False
     feedback_data = None
@@ -177,7 +184,7 @@ async def review_code_structured(user_id: int, challenge_key: str, code_text: st
         chosen = _choose_best_model(models) if models else None
         if chosen:
             logger.info("Retrying Gemini with preferred_model=%s", chosen)
-            raw2 = await call_gemini(prompt, preferred_model=chosen)
+            raw2 = await call_gemini(prompt, preferred_model=chosen, telegram_id=telegram_id)
             raw = raw2  
         else:
             logger.warning("No candidate model found in diagnostic.")

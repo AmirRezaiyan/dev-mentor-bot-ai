@@ -163,7 +163,11 @@ async def debug_message_listener(message: Message):
         logger.exception("Could not send debug progress user_id=%s", user.telegram_id)
 
     try:
-        resp = await debug_code_prompt(text, language_hint=user.primary_language or None)
+        resp = await debug_code_prompt(
+            text,
+            language_hint=user.primary_language or None,
+            telegram_id=user.telegram_id,
+        )
         if not resp or resp.startswith("⚠️"):
             raise RuntimeError("debug provider returned no usable result")
         response_text = format_result("🛠 نتیجهٔ بررسی کد", resp)

@@ -1,6 +1,6 @@
 import asyncio
 import unittest
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 from tests import support
 from bot.services import gemini_client
@@ -18,6 +18,16 @@ class GeminiClientTests(unittest.IsolatedAsyncioTestCase):
             result = await gemini_client.call_gemini("test prompt")
 
         self.assertIn("timed out", result)
+    async def test_rate_limited_direct_gemini_call_does_not_contact_provider(self):
+        with patch(
+            "bot.services.ai_rate_limit_service.allow_ai_request",
+            new=AsyncMock(return_value=False),
+        ) as limiter, patch.object(gemini_client, "_genai_mod", None):
+            result = await gemini_client.call_gemini("test prompt", telegram_id=456)
+
+        limiter.assert_awaited_once_with(456)
+        self.assertIn("محدودیت درخواست‌های هوش مصنوعی", result)
+
 
 
 if __name__ == "__main__":

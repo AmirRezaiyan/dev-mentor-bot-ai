@@ -70,7 +70,7 @@ async def _explain_repository(message: Message, user_id: int, repo_url: str, sta
         logger.exception("Could not send GitHub progress user_id=%s", user_id)
         status = None
     try:
-        result = await explain_github_repo(repo_url)
+        result = await explain_github_repo(repo_url, telegram_id=user_id)
         if not isinstance(result, str) or not result.strip() or result.startswith("مخزن عمومی در دسترس نیست"):
             raise RuntimeError("repository analysis returned no usable result")
         if state:

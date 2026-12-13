@@ -243,7 +243,10 @@ async def generate_and_get_daily_challenge(user: BotUser) -> Optional[Dict[str, 
     )
     logger.info("Generating daily challenge for user=%s date=%s", getattr(user, "telegram_id", "<unknown>"), today)
     try:
-        raw = await _provider_manager.generate_with_fallback(prompt)
+        raw = await _provider_manager.generate_with_fallback(
+            prompt,
+            telegram_id=getattr(user, "telegram_id", None),
+        )
     except Exception as exc:
         logger.exception("Daily challenge provider failed for user_id=%s", user.telegram_id)
         raise DailyChallengeUnavailable from exc
@@ -702,7 +705,10 @@ async def verify_submission(user: BotUser, daily_challenge: DailyChallenge, subm
     """).strip()
 
     logger.debug("verify_submission prompt length=%d for user=%s", len(prompt), getattr(user, "telegram_id", "<unknown>"))
-    raw = await _provider_manager.generate_with_fallback(prompt)
+    raw = await _provider_manager.generate_with_fallback(
+        prompt,
+        telegram_id=getattr(user, "telegram_id", None),
+    )
 
     parsed = None
     if raw:
