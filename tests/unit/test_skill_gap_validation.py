@@ -14,6 +14,14 @@ class SkillGapValidationTests(unittest.TestCase):
         self.assertEqual(len(gaps), 1)
         self.assertEqual(gaps[0]["skill"], "testing")
 
+    def test_malformed_severity_and_extreme_confidence_are_ignored_safely(self):
+        gaps = _normalize_skill_gaps([
+            {"skill": "testing", "severity": [], "confidence": 0.9, "evidence": "Bad severity"},
+            {"skill": "security", "severity": "high", "confidence": 10**10000, "evidence": "Huge integer"},
+            {"skill": "performance", "severity": "high", "confidence": float("nan"), "evidence": "Not finite"},
+        ])
+        self.assertEqual(gaps, [])
+
     def test_duplicate_skills_and_low_confidence_are_ignored(self):
         gaps = _normalize_skill_gaps([
             {"skill": "testing", "severity": "high", "confidence": 0.9, "evidence": "No tests"},
