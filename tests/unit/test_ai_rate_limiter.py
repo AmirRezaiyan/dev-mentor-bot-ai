@@ -33,6 +33,31 @@ class AIRequestLimiterTests(unittest.TestCase):
         self.assertFalse(consume_ai_request_sync(810003, now=now, limit=1))
         self.assertTrue(consume_ai_request_sync(810004, now=now, limit=1))
 
+    def test_pruning_is_scoped_to_the_requesting_user(self):
+        now = datetime(2026, 12, 13, 12, 30, 17, tzinfo=timezone.utc)
+        old_window = datetime(2026, 12, 13, 12, 0, 0, tzinfo=timezone.utc)
+        AIRequestBucket.objects.create(
+            telegram_id=810006,
+            window_start=old_window,
+            request_count=2,
+        )
+        AIRequestBucket.objects.create(
+            telegram_id=810007,
+            window_start=old_window,
+            request_count=2,
+        )
+
+        self.assertTrue(consume_ai_request_sync(810006, now=now, limit=3))
+
+        self.assertFalse(AIRequestBucket.objects.filter(
+            telegram_id=810006,
+            window_start=old_window,
+        ).exists())
+        self.assertTrue(AIRequestBucket.objects.filter(
+            telegram_id=810007,
+            window_start=old_window,
+        ).exists())
+
     def test_old_buckets_are_pruned(self):
         telegram_id = 810005
         now = datetime(2026, 12, 13, 12, 30, 17, tzinfo=timezone.utc)

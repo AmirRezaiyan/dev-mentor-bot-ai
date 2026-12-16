@@ -24,15 +24,19 @@ def consume_ai_request_sync(telegram_id: int, *, now=None, limit: int | None = N
         raise ValueError("AI request limit must be a positive integer.")
 
     window_start = now.replace(second=0, microsecond=0)
-    AIRequestBucket.objects.filter(
-        window_start__lt=window_start - timedelta(minutes=5)
-    ).delete()
-
-    bucket, _ = AIRequestBucket.objects.get_or_create(
+    bucket, created = AIRequestBucket.objects.get_or_create(
         telegram_id=telegram_id,
         window_start=window_start,
         defaults={"request_count": 0},
     )
+    # Prune only when a user enters a new minute window, and only for that user.
+    # This avoids a table-wide DELETE on every AI call (important for SQLite writers).
+    if created:
+        AIRequestBucket.objects.filter(
+            telegram_id=telegram_id,
+            window_start__lt=window_start - timedelta(minutes=5),
+        ).delete()
+
     # The conditional F() update makes the cap atomic across separate workers/processes.
     updated = AIRequestBucket.objects.filter(
         pk=bucket.pk,
