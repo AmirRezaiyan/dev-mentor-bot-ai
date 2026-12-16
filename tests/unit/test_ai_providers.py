@@ -27,6 +27,22 @@ class MockProviderDifficultyTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Python", results["easy"]["description"])
         self.assertIn("BFS", results["hard"]["description"])
 
+    async def test_mock_provider_uses_json_profile_for_personalized_advice(self):
+        provider = MockProvider()
+        prompt = (
+            "You are a concise senior software mentor.\n"
+            "User profile (JSON):\n"
+            '{"language": "Python", "experience": "mid", "goal": "backend APIs"}\n'
+            "Advice:"
+        )
+
+        result = await provider.generate(prompt)
+
+        self.assertIn("Python", result)
+        self.assertIn("backend APIs", result)
+        self.assertNotIn("unknown", result)
+        self.assertNotIn("general tasks", result)
+
     async def test_mock_provider_does_not_mistake_verification_for_challenge_generation(self):
         provider = MockProvider()
         prompt = (

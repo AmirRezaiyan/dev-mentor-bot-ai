@@ -91,10 +91,22 @@ class MockProvider(AIProvider):
     async def generate(self, prompt: str, *, timeout: int = 12) -> str:
         await asyncio.sleep(0.1)
         profile = {}
-        for part in prompt.splitlines():
+        prompt_lines = prompt.splitlines()
+        for index, part in enumerate(prompt_lines):
             key, separator, value = part.strip().partition(":")
             if separator:
                 profile[key.lower()] = value.strip()
+            if part.strip().lower() in {"user profile (json):", "profile (json):"}:
+                if index + 1 < len(prompt_lines):
+                    try:
+                        parsed_profile = json.loads(prompt_lines[index + 1].strip())
+                    except (TypeError, ValueError):
+                        parsed_profile = None
+                    if isinstance(parsed_profile, dict):
+                        profile.update({
+                            str(profile_key).lower(): str(profile_value)
+                            for profile_key, profile_value in parsed_profile.items()
+                        })
         lang = profile.get("language", "unknown")
         difficulty = profile.get("difficulty", "").lower()
         lowered_prompt = prompt.lower()
