@@ -35,6 +35,7 @@ def _normalize_skill_gaps(raw_gaps):
             or isinstance(confidence, bool)
             or not isinstance(confidence, (int, float))
             or not isinstance(evidence, str)
+            or not evidence.strip()
         ):
             continue
         try:

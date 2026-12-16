@@ -19,6 +19,7 @@ class SkillGapValidationTests(unittest.TestCase):
             {"skill": "testing", "severity": [], "confidence": 0.9, "evidence": "Bad severity"},
             {"skill": "security", "severity": "high", "confidence": 10**10000, "evidence": "Huge integer"},
             {"skill": "performance", "severity": "high", "confidence": float("nan"), "evidence": "Not finite"},
+            {"skill": "clean_code", "severity": "medium", "confidence": 0.9, "evidence": "   "},
         ])
         self.assertEqual(gaps, [])
 
