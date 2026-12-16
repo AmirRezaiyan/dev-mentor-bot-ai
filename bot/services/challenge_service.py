@@ -75,9 +75,9 @@ def _build_challenge_prompt(
                 f"- {gap['skill_name']} (weakness={gap['weakness_score']:.2f}, trend={gap['trend']})"
             )
         skill_context = (
-            "Learner's evidence-based skill gaps from previous code reviews:\\n"
-            + "\\n".join(lines)
-            + "\\nDesign the exercise to practice one or more of these gaps. "
+            "Learner's evidence-based skill gaps from previous code reviews:\n"
+            + "\n".join(lines)
+            + "\nDesign the exercise to practice one or more of these gaps. "
               "Do not change the requested overall difficulty or current roadmap stage."
         )
     prompt = textwrap.dedent(f"""
@@ -743,12 +743,19 @@ async def verify_submission(user: BotUser, daily_challenge: DailyChallenge, subm
     raw_ok = parsed.get("ok")
     raw_score = parsed.get("score")
     reason = parsed.get("reason", "")
+    try:
+        normalized_score = (
+            float(raw_score)
+            if not isinstance(raw_score, bool) and isinstance(raw_score, (int, float))
+            else math.nan
+        )
+    except (TypeError, ValueError, OverflowError):
+        normalized_score = math.nan
+
     if (
         not isinstance(raw_ok, bool)
-        or isinstance(raw_score, bool)
-        or not isinstance(raw_score, (int, float))
-        or not math.isfinite(float(raw_score))
-        or not 0.0 <= float(raw_score) <= 1.0
+        or not math.isfinite(normalized_score)
+        or not 0.0 <= normalized_score <= 1.0
         or "reason" not in parsed
         or not isinstance(reason, str)
     ):
@@ -762,7 +769,7 @@ async def verify_submission(user: BotUser, daily_challenge: DailyChallenge, subm
 
     return {
         "ok": raw_ok,
-        "score": float(raw_score),
+        "score": normalized_score,
         "reason": reason[:1000],
         "valid": True,
     }

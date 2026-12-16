@@ -49,6 +49,7 @@ class ProgressBasedFeedbackContractTests(unittest.TestCase):
         self.assertIn("Testing", prompt)
         self.assertIn("Difficulty: hard", prompt)
         self.assertIn("Do not change the requested overall difficulty", prompt)
+        self.assertIn("Learner's evidence-based skill gaps from previous code reviews:\n- Testing", prompt)
 
     def test_dashboard_does_not_invent_progress_for_empty_history(self):
         self.assertIn("هنوز ارزیابی مهارتی ثبت نشده", format_skill_progress([]))

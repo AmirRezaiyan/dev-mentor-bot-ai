@@ -228,7 +228,7 @@ async def handle_submission(message: Message, state: FSMContext):
     ok = verdict["ok"]
     try:
         score = float(verdict.get("score", 0.0))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         score = math.nan
     reason = verdict.get("reason", "")
     if not math.isfinite(score) or not 0 <= score <= 1:

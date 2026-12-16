@@ -111,6 +111,14 @@ class SubmissionVerificationTests(unittest.IsolatedAsyncioTestCase):
                 self.assertFalse(result["valid"])
                 self.assertEqual(result["score"], 0.0)
 
+    async def test_huge_integer_scores_are_rejected_without_raising(self):
+        result = await self._verify(
+            '{"ok": true, "score": ' + str(10**10000) + ', "reason": "malformed score"}'
+        )
+        self.assertFalse(result["ok"])
+        self.assertFalse(result["valid"])
+        self.assertEqual(result["score"], 0.0)
+
     async def test_missing_or_non_string_reason_is_invalid(self):
         for payload in (
             '{"ok": true, "score": 0.9}',
