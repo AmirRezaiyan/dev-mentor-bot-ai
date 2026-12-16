@@ -62,10 +62,22 @@ class UserRateLimiter:
         self._clock = clock
         self._last_request: dict[int, float] = {}
         self._lock = threading.Lock()
+        self._last_cleanup = self._clock()
+        # Sweep at least once every five minutes (or once a cooldown, if shorter).
+        self._cleanup_interval = min(max(self.cooldown_seconds, 60.0), 300.0)
 
     def allow(self, user_id: int) -> bool:
         now = self._clock()
         with self._lock:
+            if now - self._last_cleanup >= self._cleanup_interval:
+                cutoff = now - self.cooldown_seconds
+                self._last_request = {
+                    cached_user_id: timestamp
+                    for cached_user_id, timestamp in self._last_request.items()
+                    if timestamp > cutoff
+                }
+                self._last_cleanup = now
+
             previous = self._last_request.get(user_id)
             if previous is not None and now - previous < self.cooldown_seconds:
                 return False

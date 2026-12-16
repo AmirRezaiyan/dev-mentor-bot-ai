@@ -31,6 +31,17 @@ class SecurityHelpersTests(unittest.TestCase):
         self.assertIsNone(parse_github_repo_url("https://github.com/example"))
         self.assertIsNone(parse_github_repo_url("javascript://github.com/example/project"))
 
+    def test_user_rate_limiter_prunes_expired_user_entries(self):
+        now = [100.0]
+        limiter = UserRateLimiter(30, clock=lambda: now[0])
+        self.assertTrue(limiter.allow(1))
+        self.assertTrue(limiter.allow(2))
+        self.assertEqual(len(limiter._last_request), 2)
+
+        now[0] += 61
+        self.assertTrue(limiter.allow(3))
+        self.assertEqual(limiter._last_request, {3: 161.0})
+
     def test_user_rate_limiter_enforces_cooldown_per_user(self):
         now = [100.0]
         limiter = UserRateLimiter(30, clock=lambda: now[0])
