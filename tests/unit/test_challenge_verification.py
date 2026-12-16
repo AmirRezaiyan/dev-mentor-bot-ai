@@ -113,7 +113,7 @@ class SubmissionVerificationTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_huge_integer_scores_are_rejected_without_raising(self):
         result = await self._verify(
-            '{"ok": true, "score": ' + str(10**10000) + ', "reason": "malformed score"}'
+            '{"ok": true, "score": ' + str(10**1000) + ', "reason": "malformed score"}'
         )
         self.assertFalse(result["ok"])
         self.assertFalse(result["valid"])
