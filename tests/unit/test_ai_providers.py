@@ -27,6 +27,19 @@ class MockProviderDifficultyTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Python", results["easy"]["description"])
         self.assertIn("BFS", results["hard"]["description"])
 
+    async def test_mock_provider_does_not_mistake_verification_for_challenge_generation(self):
+        provider = MockProvider()
+        prompt = (
+            "You are an expert code reviewer. The user was assigned this DAILY CHALLENGE. "
+            "Evaluate the submitted code below and return STRICT JSON ONLY with keys ok, score, reason. "
+            "Submission: def solve(): return 42"
+        )
+
+        result = await provider.generate(prompt)
+
+        self.assertIn("cannot verify submitted solutions", result)
+        self.assertFalse(result.lstrip().startswith("{"))
+
     async def test_rejects_missing_or_unsupported_difficulty(self):
         provider = MockProvider()
         prompt = "DAILY CHALLENGE strict JSON\nDifficulty: expert\nLanguage: Python"

@@ -3,6 +3,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 from tests import support
+from bot.ai.providers import ProviderManager
 from bot.services import challenge_service
 
 
@@ -16,6 +17,22 @@ class SubmissionVerificationTests(unittest.IsolatedAsyncioTestCase):
             AsyncMock(return_value=response),
         ):
             return await challenge_service.verify_submission(user, challenge, "unrelated code")
+
+    async def test_mock_fallback_refuses_to_guess_submission_success(self):
+        manager = ProviderManager(provider_names=["mock"])
+        with patch.object(challenge_service, "_provider_manager", manager), patch(
+            "bot.services.ai_rate_limit_service.allow_ai_request",
+            new=AsyncMock(return_value=True),
+        ):
+            result = await challenge_service.verify_submission(
+                SimpleNamespace(telegram_id=123),
+                SimpleNamespace(title="Build a parser", description="Parse input safely."),
+                "def parse(value): return value",
+            )
+
+        self.assertFalse(result["ok"])
+        self.assertFalse(result["valid"])
+        self.assertEqual(result["score"], 0.0)
 
     async def test_string_false_is_rejected_instead_of_becoming_truthy(self):
         result = await self._verify(

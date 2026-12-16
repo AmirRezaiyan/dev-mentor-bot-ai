@@ -97,7 +97,17 @@ class MockProvider(AIProvider):
                 profile[key.lower()] = value.strip()
         lang = profile.get("language", "unknown")
         difficulty = profile.get("difficulty", "").lower()
-        if "daily challenge" in prompt.lower() and "strict json" in prompt.lower():
+        lowered_prompt = prompt.lower()
+        if "evaluate the submitted code below" in lowered_prompt:
+            # The mock provider must never guess that a submission is solved.
+            # Returning non-JSON makes verify_submission fail closed without
+            # recording a false failed attempt or accepting unverified code.
+            return (
+                "⚠️ MockProvider cannot verify submitted solutions. "
+                "Configure Gemini to enable challenge evaluation."
+            )
+
+        if "daily challenge" in lowered_prompt and "strict json" in lowered_prompt:
             challenges = {
                 "easy": {
                     "title": "بزرگ‌ترین عدد فهرست",
