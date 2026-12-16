@@ -41,6 +41,19 @@ class GitHubExplainServiceTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(service.request, "urlopen", return_value=FakeResponse(b"{" + b" " * 1_000_001)):
             self.assertIsNone(service._http_get_json("https://api.github.com/repos/acme/large"))
 
+    def test_expired_deadline_skips_network_requests(self):
+        expired = service.time.monotonic() - 1
+        with patch.object(service.request, "urlopen") as urlopen:
+            self.assertIsNone(service._http_get_json("https://api.github.com/repos/acme/widget", deadline=expired))
+            self.assertIsNone(service._http_get_text("https://raw.githubusercontent.com/acme/widget/README.md", deadline=expired))
+        urlopen.assert_not_called()
+
+    def test_request_timeout_never_exceeds_remaining_context_budget(self):
+        with patch.object(service.time, "monotonic", return_value=100.0):
+            self.assertEqual(service._request_timeout(102.0), 2.0)
+            self.assertEqual(service._request_timeout(120.0), service.GITHUB_HTTP_REQUEST_TIMEOUT_SECONDS)
+            self.assertEqual(service._request_timeout(99.0), 0.0)
+
     def test_text_response_is_truncated_to_configured_byte_limit(self):
         with patch.object(service.request, "urlopen", return_value=FakeResponse(b"x" * 101)):
             self.assertEqual(service._http_get_text("https://raw.example/readme", max_bytes=100), "x" * 100)

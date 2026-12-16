@@ -2,6 +2,7 @@ import base64
 import json
 import logging
 import re
+import time
 from typing import Optional
 from urllib import request, error
 from urllib.parse import quote
@@ -13,11 +14,27 @@ from bot.utils.security import parse_github_repo_url
 
 logger = logging.getLogger(__name__)
 
+GITHUB_CONTEXT_TIMEOUT_SECONDS = 30.0
+GITHUB_HTTP_REQUEST_TIMEOUT_SECONDS = 5.0
 
-def _http_get_json(url: str) -> Optional[dict]:
+
+def _request_timeout(deadline: float | None) -> float:
+    if deadline is None:
+        return GITHUB_HTTP_REQUEST_TIMEOUT_SECONDS
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        return 0.0
+    return min(GITHUB_HTTP_REQUEST_TIMEOUT_SECONDS, remaining)
+
+
+def _http_get_json(url: str, *, deadline: float | None = None) -> Optional[dict]:
     req = request.Request(url, headers={"User-Agent": "dev-mentor-bot/1.0", "Accept": "application/vnd.github.v3+json"})
+    timeout = _request_timeout(deadline)
+    if timeout <= 0:
+        logger.info("Skipping GitHub API request after context deadline: %s", url)
+        return None
     try:
-        with request.urlopen(req, timeout=15) as resp:
+        with request.urlopen(req, timeout=timeout) as resp:
             raw = resp.read(1_000_001)
             if len(raw) > 1_000_000:
                 logger.warning("GitHub API response exceeded the configured size limit: %s", url)
@@ -34,10 +51,19 @@ def _http_get_json(url: str) -> Optional[dict]:
         return None
 
 
-def _http_get_text(url: str, max_bytes: int = 50_000) -> Optional[str]:
+def _http_get_text(
+    url: str,
+    max_bytes: int = 50_000,
+    *,
+    deadline: float | None = None,
+) -> Optional[str]:
     req = request.Request(url, headers={"User-Agent": "dev-mentor-bot/1.0"})
+    timeout = _request_timeout(deadline)
+    if timeout <= 0:
+        logger.info("Skipping GitHub text request after context deadline: %s", url)
+        return None
     try:
-        with request.urlopen(req, timeout=15) as resp:
+        with request.urlopen(req, timeout=timeout) as resp:
             data = resp.read(max_bytes + 1)
             text = data.decode("utf-8", errors="ignore")
             if len(text) > max_bytes:
@@ -52,13 +78,24 @@ def _parse_github_repo(url: str) -> Optional[tuple[str, str]]:
     return parse_github_repo_url(url)
 
 
-def _fetch_repo_metadata(owner: str, repo: str) -> dict:
+def _fetch_repo_metadata(
+    owner: str,
+    repo: str,
+    *,
+    deadline: float | None = None,
+) -> dict:
     url = f"https://api.github.com/repos/{owner}/{repo}"
-    data = _http_get_json(url)
+    data = _http_get_json(url, deadline=deadline)
     return data if isinstance(data, dict) else {}
 
 
-def _fetch_readme(owner: str, repo: str, branch: Optional[str]) -> Optional[str]:
+def _fetch_readme(
+    owner: str,
+    repo: str,
+    branch: Optional[str],
+    *,
+    deadline: float | None = None,
+) -> Optional[str]:
     candidates = []
     if branch:
         candidates.append(branch)
@@ -67,10 +104,12 @@ def _fetch_readme(owner: str, repo: str, branch: Optional[str]) -> Optional[str]
     for b in candidates:
         if not b or b in seen:
             continue
+        if _request_timeout(deadline) <= 0:
+            break
         seen.add(b)
         raw_url = f"https://raw.githubusercontent.com/{owner}/{repo}/{quote(b, safe='')}/README.md"
         logger.debug("Trying README raw URL: %s", raw_url)
-        txt = _http_get_text(raw_url, max_bytes=30000)
+        txt = _http_get_text(raw_url, max_bytes=30000, deadline=deadline)
         if txt:
             logger.info("Found README at branch %s", b)
             return txt
@@ -78,7 +117,7 @@ def _fetch_readme(owner: str, repo: str, branch: Optional[str]) -> Optional[str]
     url = f"https://api.github.com/repos/{owner}/{repo}/readme"
     if branch:
         url += f"?ref={quote(branch, safe='')}"
-    data = _http_get_json(url)
+    data = _http_get_json(url, deadline=deadline)
     if not isinstance(data, dict) or not data:
         logger.debug("GitHub API readme endpoint returned no data for %s/%s", owner, repo)
         return None
@@ -93,9 +132,15 @@ def _fetch_readme(owner: str, repo: str, branch: Optional[str]) -> Optional[str]
     return None
 
 
-def _list_top_level(owner: str, repo: str, branch: Optional[str]) -> list[str]:
+def _list_top_level(
+    owner: str,
+    repo: str,
+    branch: Optional[str],
+    *,
+    deadline: float | None = None,
+) -> list[str]:
     url = f"https://api.github.com/repos/{owner}/{repo}/contents?ref={branch or ''}"
-    data = _http_get_json(url)
+    data = _http_get_json(url, deadline=deadline)
     out: list[str] = []
     if isinstance(data, list):
         for item in data:
@@ -108,8 +153,10 @@ def _list_top_level(owner: str, repo: str, branch: Optional[str]) -> list[str]:
         if out:
             return out
 
+    if _request_timeout(deadline) <= 0:
+        return out
     html_url = f"https://github.com/{owner}/{repo}"
-    html = _http_get_text(html_url, max_bytes=200_000)
+    html = _http_get_text(html_url, max_bytes=200_000, deadline=deadline)
     if not html:
         return out
     names = []
@@ -133,7 +180,14 @@ def _list_top_level(owner: str, repo: str, branch: Optional[str]) -> list[str]:
     return out
 
 
-def _pick_key_files(owner: str, repo: str, branch: Optional[str], entries: list[str]) -> list[tuple[str, str]]:
+def _pick_key_files(
+    owner: str,
+    repo: str,
+    branch: Optional[str],
+    entries: list[str],
+    *,
+    deadline: float | None = None,
+) -> list[tuple[str, str]]:
     candidates = [
         "README.md",
         "README.rst",
@@ -146,28 +200,37 @@ def _pick_key_files(owner: str, repo: str, branch: Optional[str], entries: list[
     picks: list[tuple[str, str]] = []
     names = [e.split(": ", 1)[1] for e in entries if ": " in e]
     for c in candidates:
+        if _request_timeout(deadline) <= 0:
+            break
         if c in names:
             url = f"https://raw.githubusercontent.com/{owner}/{repo}/{quote(branch or 'main', safe='')}/{c}"
-            txt = _http_get_text(url)
+            txt = _http_get_text(url, deadline=deadline)
             if txt:
                 picks.append((c, txt))
     for prefix in ("bot", "src", "app"):
+        if _request_timeout(deadline) <= 0:
+            break
         if any(n == prefix for n in names):
             for fname in ("__init__.py", "bot.py", "views.py", "models.py"):
+                if _request_timeout(deadline) <= 0:
+                    break
                 raw_url = f"https://raw.githubusercontent.com/{owner}/{repo}/{quote(branch or 'main', safe='')}/{prefix}/{fname}"
-                txt = _http_get_text(raw_url)
+                txt = _http_get_text(raw_url, deadline=deadline)
                 if txt:
                     picks.append((f"{prefix}/{fname}", txt))
     return picks[:6]
 
 
 def _fetch_repo_context(owner: str, repo: str):
-    """Run all blocking GitHub HTTP requests in a worker thread."""
-    meta = _fetch_repo_metadata(owner, repo) or {}
+    """Run blocking GitHub requests under one shared deadline in a worker thread."""
+    deadline = time.monotonic() + GITHUB_CONTEXT_TIMEOUT_SECONDS
+    meta = _fetch_repo_metadata(owner, repo, deadline=deadline) or {}
+    if not meta:
+        return {}, "main", "(README not available)", [], []
     default_branch = meta.get("default_branch") or "main"
-    readme = _fetch_readme(owner, repo, default_branch) or "(README not available)"
-    top = _list_top_level(owner, repo, default_branch)
-    picks = _pick_key_files(owner, repo, default_branch, top)
+    readme = _fetch_readme(owner, repo, default_branch, deadline=deadline) or "(README not available)"
+    top = _list_top_level(owner, repo, default_branch, deadline=deadline)
+    picks = _pick_key_files(owner, repo, default_branch, top, deadline=deadline)
     return meta, default_branch, readme, top, picks
 
 
