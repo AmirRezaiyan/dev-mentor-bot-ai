@@ -6,6 +6,7 @@ from asgiref.sync import sync_to_async
 from bot.models import CodeFeedback, DailyChallenge, BotUser, ProcessedSubmissionEvent
 from bot.services.gemini_client import call_gemini
 from bot.services.ai_code_review_prompt import build_code_review_prompt
+from bot.services.ai_limits import prepare_ai_submission_excerpt
 from django.utils import timezone
 
 logger = logging.getLogger(__name__)
@@ -194,7 +195,13 @@ async def review_code_structured(
         }
 
     meta = await _get_challenge_meta()
-    prompt = build_code_review_prompt(meta["title"], meta["description"], code_text, user_level or "junior")
+    review_excerpt = prepare_ai_submission_excerpt(code_text)
+    prompt = build_code_review_prompt(
+        meta["title"],
+        meta["description"],
+        review_excerpt,
+        user_level or "junior",
+    )
     raw = await call_gemini(prompt, telegram_id=telegram_id)
 
     used_local = False

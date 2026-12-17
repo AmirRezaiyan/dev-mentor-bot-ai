@@ -10,6 +10,7 @@ from django.utils import timezone
 
 from tests import support
 from bot.models import BotUser, DailyChallenge, ProcessedSubmissionEvent, SkillAssessment
+from bot.services.ai_limits import MAX_AI_SUBMISSION_CHARS
 from bot.services import code_review_service
 
 
@@ -75,6 +76,34 @@ class CodeReviewServiceTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(len(assessments), 1)
         self.assertEqual(assessments[0].submission_event_id, event.pk)
+
+
+    async def test_code_review_prompt_has_a_fixed_size_and_marks_truncated_code(self):
+        code = ("x" * MAX_AI_SUBMISSION_CHARS) + "UNSENT_TAIL_MARKER"
+        ai_result = {
+            "score": 0.8,
+            "strengths": ["Readable structure"],
+            "weaknesses": [],
+            "suggestions": [],
+            "skill_gaps": [],
+        }
+        with patch.object(
+            code_review_service,
+            "call_gemini",
+            new=AsyncMock(return_value=json.dumps(ai_result)),
+        ) as gemini:
+            _, used_local = await code_review_service.review_code_structured(
+                self.user.pk,
+                "reused-key",
+                code,
+                telegram_id=self.user.telegram_id,
+            )
+
+        self.assertFalse(used_local)
+        prompt = gemini.await_args.args[0]
+        self.assertIn("TRUNCATED", prompt)
+        self.assertIn(str(MAX_AI_SUBMISSION_CHARS), prompt)
+        self.assertNotIn("UNSENT_TAIL_MARKER", prompt)
 
     async def test_non_object_and_non_finite_scores_fall_back_to_local_review(self):
         for index, raw in enumerate((
