@@ -336,15 +336,19 @@ async def get_daily_challenge(user: BotUser) -> Optional[Dict[str, Any]]:
 
 
 def _compute_streak_sync(user: BotUser, upto_date) -> int:
+    """Calculate the current streak with one ordered query, not one query per day."""
+    dates = (
+        ChallengeAttempt.objects.filter(user=user, date__lte=upto_date)
+        .order_by("-date")
+        .values_list("date", flat=True)
+    )
     streak = 0
-    day = upto_date
-    while True:
-        exists = ChallengeAttempt.objects.filter(user=user, date=day).exists()
-        if exists:
-            streak += 1
-            day = day - timedelta(days=1)
-        else:
+    expected_date = upto_date
+    for attempt_date in dates.iterator():
+        if attempt_date != expected_date:
             break
+        streak += 1
+        expected_date -= timedelta(days=1)
     return streak
 
 

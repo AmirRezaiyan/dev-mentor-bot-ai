@@ -177,11 +177,19 @@ class ChallengeAttempt(models.Model):
 
     def streak_count(self):
         from datetime import timedelta
+
+        dates = (
+            ChallengeAttempt.objects.filter(user_id=self.user_id, date__lt=self.date)
+            .order_by("-date")
+            .values_list("date", flat=True)
+        )
         count = 1
-        current_date = self.date
-        while ChallengeAttempt.objects.filter(user=self.user, date=current_date - timedelta(days=1)).exists():
+        expected_date = self.date - timedelta(days=1)
+        for attempt_date in dates.iterator():
+            if attempt_date != expected_date:
+                break
             count += 1
-            current_date -= timedelta(days=1)
+            expected_date -= timedelta(days=1)
         return count
     
     
