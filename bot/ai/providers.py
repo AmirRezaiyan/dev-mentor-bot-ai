@@ -3,6 +3,7 @@ import asyncio
 import time
 import logging
 import json
+import threading
 from typing import Optional, List
 
 from asgiref.sync import sync_to_async
@@ -28,27 +29,35 @@ class GeminiProvider(AIProvider):
     def __init__(self, model: str = "gemini-2.5-flash"):
         self.model = model
         self.api_key = _get_setting("GEMINI_API_KEY")
+        self.request_timeout = float(_get_setting("AI_REQUEST_TIMEOUT", 12))
         self._client = None
+        self._client_lock = threading.Lock()
 
     def _ensure_client(self):
         if _genai is None:
             raise RuntimeError("google.genai SDK not available")
         if self._client is None:
             try:
-                if hasattr(_genai, "Client"):
-                    self._client = _genai.Client(api_key=self.api_key)
-                else:
-                    configure = getattr(_genai, "configure", None)
-                    if callable(configure):
-                        configure(api_key=self.api_key)
-                        self._client = _genai  
-                    else:
-                        self._client = _genai
+                with self._client_lock:
+                    if self._client is None:
+                        if hasattr(_genai, "Client"):
+                            timeout_ms = max(1, int(self.request_timeout * 1000))
+                            self._client = _genai.Client(
+                                api_key=self.api_key,
+                                http_options={"timeout": timeout_ms},
+                            )
+                        else:
+                            configure = getattr(_genai, "configure", None)
+                            if callable(configure):
+                                configure(api_key=self.api_key)
+                                self._client = _genai
+                            else:
+                                self._client = _genai
             except Exception as exc:
                 logger.exception("Failed to create genai client: %s", exc)
                 raise
 
-    @sync_to_async
+    @sync_to_async(thread_sensitive=False)
     def _generate_sync(self, prompt: str):
         self._ensure_client()
         try:

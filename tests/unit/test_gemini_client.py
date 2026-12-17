@@ -1,6 +1,7 @@
 import asyncio
 import unittest
 from unittest.mock import AsyncMock, patch
+from types import SimpleNamespace
 
 from tests import support
 from bot.services import gemini_client
@@ -18,6 +19,30 @@ class GeminiClientTests(unittest.IsolatedAsyncioTestCase):
             result = await gemini_client.call_gemini("test prompt")
 
         self.assertIn("timed out", result)
+
+    async def test_sync_sdk_client_receives_http_timeout_in_milliseconds(self):
+        captured = {}
+
+        class FakeModels:
+            def generate_content(self, **kwargs):
+                return SimpleNamespace(text="ok")
+
+        class FakeClient:
+            def __init__(self, **kwargs):
+                captured.update(kwargs)
+                self.models = FakeModels()
+
+        with patch.object(gemini_client.settings, "AI_REQUEST_TIMEOUT", 0.025), patch.object(
+            gemini_client, "API_KEY", "test-key"
+        ), patch.object(
+            gemini_client, "_genai_mod", SimpleNamespace(Client=FakeClient)
+        ):
+            result = await gemini_client.call_gemini("test prompt")
+
+        self.assertEqual(result, "ok")
+        self.assertEqual(captured["api_key"], "test-key")
+        self.assertEqual(captured["http_options"]["timeout"], 25)
+
     async def test_rate_limited_direct_gemini_call_does_not_contact_provider(self):
         with patch(
             "bot.services.ai_rate_limit_service.allow_ai_request",

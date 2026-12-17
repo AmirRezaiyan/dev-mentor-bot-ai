@@ -62,6 +62,8 @@ async def call_gemini(
                " Ensure your environment has a supported SDK."
 
     model = preferred_model or DEFAULT_MODEL
+    timeout_seconds = getattr(settings, "AI_REQUEST_TIMEOUT", 12)
+    timeout_ms = max(1, int(timeout_seconds * 1000))
 
     def _sync_call():
         try:
@@ -70,7 +72,10 @@ async def call_gemini(
             try:
                 Client = getattr(mod, "Client", None)
                 if Client:
-                    client = Client(api_key=API_KEY) if API_KEY else Client()
+                    client_kwargs = {"http_options": {"timeout": timeout_ms}}
+                    if API_KEY:
+                        client_kwargs["api_key"] = API_KEY
+                    client = Client(**client_kwargs)
                     if hasattr(client, "models") and hasattr(client.models, "generate_content"):
                         resp = client.models.generate_content(model=model, contents=[prompt])
                         text = getattr(resp, "text", None)
@@ -123,7 +128,6 @@ async def call_gemini(
             logger.exception("Gemini generation failed: %s", exc)
             return f"⚠️ خطا در فراخوانی Gemini: {exc}"
 
-    timeout_seconds = getattr(settings, "AI_REQUEST_TIMEOUT", 12)
     try:
         result = await asyncio.wait_for(
             sync_to_async(_sync_call, thread_sensitive=False)(),

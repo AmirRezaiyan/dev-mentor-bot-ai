@@ -1,8 +1,10 @@
 import json
 import unittest
 from unittest.mock import AsyncMock, patch
+from types import SimpleNamespace
 
 from tests import support
+from bot.ai import providers
 from bot.ai.providers import MockProvider, ProviderManager
 
 
@@ -26,6 +28,34 @@ class MockProviderDifficultyTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("گراف", results["hard"]["title"])
         self.assertIn("Python", results["easy"]["description"])
         self.assertIn("BFS", results["hard"]["description"])
+
+
+    async def test_gemini_sdk_client_receives_a_real_http_timeout(self):
+        captured = {}
+
+        class FakeModels:
+            def generate_content(self, **kwargs):
+                return SimpleNamespace(text="ok")
+
+        class FakeClient:
+            def __init__(self, **kwargs):
+                captured.update(kwargs)
+                self.models = FakeModels()
+
+        fake_module = SimpleNamespace(Client=FakeClient)
+        with patch.object(providers, "_genai", fake_module), patch.object(
+            providers, "_get_setting",
+            side_effect=lambda name, default=None: {
+                "GEMINI_API_KEY": "test-key",
+                "AI_REQUEST_TIMEOUT": 9,
+            }.get(name, default),
+        ):
+            provider = providers.GeminiProvider()
+            result = await provider.generate("prompt", timeout=9)
+
+        self.assertEqual(result, "ok")
+        self.assertEqual(captured["api_key"], "test-key")
+        self.assertEqual(captured["http_options"]["timeout"], 9000)
 
     async def test_mock_provider_uses_json_profile_for_personalized_advice(self):
         provider = MockProvider()
