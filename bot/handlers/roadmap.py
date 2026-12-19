@@ -182,10 +182,6 @@ async def toggle_known_skill_callback(query: CallbackQuery, state):
         await query.answer("این دکمه متعلق به مرحلهٔ قبلی است.", show_alert=True)
         return
     data = await state.get_data()
-    expected_message_id = data.get("setup_message_id")
-    if expected_message_id is not None and query.message.message_id != expected_message_id:
-        await query.answer("این دکمه متعلق به مرحلهٔ قبلی است.", show_alert=True)
-        return
     try:
         template = get_template(data.get("template_key", ""))
     except Exception:
@@ -218,6 +214,9 @@ async def generate_roadmap_callback(query: CallbackQuery, state):
         return
     if await state.get_state() != RoadmapSetup.confirming_known_skills.state:
         await query.answer("این مرحله منقضی شده است. /roadmap را دوباره بزن.", show_alert=True)
+        return
+    if not await _is_current_setup_message(query, state):
+        await query.answer("این دکمه متعلق به مرحلهٔ قبلی است.", show_alert=True)
         return
     data = await state.get_data()
     telegram_id = getattr(getattr(query, "from_user", None), "id", None)

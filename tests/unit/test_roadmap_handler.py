@@ -229,6 +229,26 @@ class RoadmapHandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(query.answers[-1][1].get("show_alert"))
         self.assertFalse(old_message.edits)
 
+    async def test_old_generate_button_cannot_submit_a_new_setup(self):
+        state = FakeState()
+        await state.set_state(RoadmapSetup.confirming_known_skills)
+        await state.update_data(
+            template_key="django_backend",
+            selected_skill_keys=["python_fundamentals"],
+            setup_message_id=200,
+        )
+        old_message = FakeMessage(self.user.telegram_id, message_id=199)
+        query = FakeCallback("roadmap:generate", old_message, self.user.telegram_id)
+
+        with patch.object(roadmap_handler, "create_or_replace_roadmap", new=AsyncMock()) as create:
+            await roadmap_handler.generate_roadmap_callback(query, state)
+
+        create.assert_not_awaited()
+        self.assertEqual(state.value, RoadmapSetup.confirming_known_skills.state)
+        self.assertEqual(state.data["selected_skill_keys"], ["python_fundamentals"])
+        self.assertTrue(query.answers[-1][1].get("show_alert"))
+        self.assertFalse(old_message.answers)
+
     async def test_active_roadmap_setup_can_be_cancelled(self):
         state = FakeState()
         await state.set_state(RoadmapSetup.confirming_known_skills)
