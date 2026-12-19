@@ -139,7 +139,7 @@ def _list_top_level(
     *,
     deadline: float | None = None,
 ) -> list[str]:
-    url = f"https://api.github.com/repos/{owner}/{repo}/contents?ref={branch or ''}"
+    url = f"https://api.github.com/repos/{owner}/{repo}/contents?ref={quote(branch or '', safe='')}"
     data = _http_get_json(url, deadline=deadline)
     out: list[str] = []
     if isinstance(data, list):

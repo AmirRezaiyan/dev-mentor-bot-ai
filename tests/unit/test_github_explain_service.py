@@ -28,6 +28,21 @@ class GitHubExplainServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(service._parse_github_repo("https://github.com/acme"))
         self.assertIsNone(service._parse_github_repo("https://evil.example/acme/widget"))
 
+    def test_list_top_level_url_encodes_branch_ref(self):
+        branch = "feature/qa&blue#42"
+        with patch.object(
+            service,
+            "_http_get_json",
+            return_value=[{"type": "file", "path": "README.md"}],
+        ) as get_json:
+            files = service._list_top_level("acme", "widget", branch)
+
+        self.assertEqual(files, ["file: README.md"])
+        self.assertEqual(
+            get_json.call_args.args[0],
+            "https://api.github.com/repos/acme/widget/contents?ref=feature%2Fqa%26blue%2342",
+        )
+
     def test_http_json_handles_404_403_500_and_timeout(self):
         for status in (404, 403, 500):
             with self.subTest(status=status), patch.object(service.request, "urlopen", side_effect=HTTPError("url", status, "failed", {}, None)):
