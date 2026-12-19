@@ -7,7 +7,7 @@ from asgiref.sync import sync_to_async
 from tests import support
 from bot.handlers import roadmap as roadmap_handler
 from bot.models import BotUser, LearningRoadmap, LearningSkill, RoadmapNode
-from bot.states import RoadmapSetup
+from bot.states import Onboarding, RoadmapSetup
 
 
 class FakeState:
@@ -177,6 +177,33 @@ class RoadmapHandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(query.answers[-1][1].get("show_alert"))
         await sync_to_async(node.refresh_from_db)()
         self.assertEqual(node.status, "available")
+
+    async def test_stale_roadmap_cancel_does_not_clear_an_unrelated_fsm_state(self):
+        state = FakeState()
+        await state.set_state(Onboarding.language)
+        await state.update_data(language_candidate="Python")
+        message = FakeMessage(self.user.telegram_id)
+        query = FakeCallback("roadmap:cancel_setup", message, self.user.telegram_id)
+
+        await roadmap_handler.cancel_roadmap_setup_callback(query, state)
+
+        self.assertEqual(state.value, Onboarding.language.state)
+        self.assertEqual(state.data["language_candidate"], "Python")
+        self.assertTrue(query.answers[-1][1].get("show_alert"))
+        self.assertFalse(message.answers)
+
+    async def test_active_roadmap_setup_can_be_cancelled(self):
+        state = FakeState()
+        await state.set_state(RoadmapSetup.confirming_known_skills)
+        await state.update_data(template_key="django_backend")
+        message = FakeMessage(self.user.telegram_id)
+        query = FakeCallback("roadmap:cancel_setup", message, self.user.telegram_id)
+
+        await roadmap_handler.cancel_roadmap_setup_callback(query, state)
+
+        self.assertIsNone(state.value)
+        self.assertEqual(state.data, {})
+        self.assertIn("ساخت مسیر لغو شد", message.answers[-1][0])
 
     async def test_update_requires_confirmation_before_skill_setup(self):
         roadmap, _ = await self._create_active_roadmap()

@@ -241,10 +241,15 @@ async def generate_roadmap_callback(query: CallbackQuery, state):
 
 @router.callback_query(F.data == "roadmap:cancel_setup")
 async def cancel_roadmap_setup_callback(query: CallbackQuery, state):
+    if not query.message:
+        await query.answer("این پیام دیگر در دسترس نیست.", show_alert=True)
+        return
+    if await state.get_state() != RoadmapSetup.confirming_known_skills.state:
+        await query.answer("این مرحله منقضی شده است؛ وضعیت فعلی تغییر نکرد.", show_alert=True)
+        return
     await query.answer()
     await state.clear()
-    if query.message:
-        await query.message.answer("ساخت مسیر لغو شد.", reply_markup=main_menu_keyboard())
+    await query.message.answer("ساخت مسیر لغو شد.", reply_markup=main_menu_keyboard())
 
 
 @router.callback_query(F.data.startswith("roadmap:update:"))
