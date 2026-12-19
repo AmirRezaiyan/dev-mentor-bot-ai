@@ -32,6 +32,9 @@ class GeminiClientTests(unittest.IsolatedAsyncioTestCase):
                 captured.update(kwargs)
                 self.models = FakeModels()
 
+            def close(self):
+                captured["close_calls"] = captured.get("close_calls", 0) + 1
+
         with patch.object(gemini_client.settings, "AI_REQUEST_TIMEOUT", 0.025), patch.object(
             gemini_client, "API_KEY", "test-key"
         ), patch.object(
@@ -42,6 +45,32 @@ class GeminiClientTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result, "ok")
         self.assertEqual(captured["api_key"], "test-key")
         self.assertEqual(captured["http_options"]["timeout"], 25)
+        self.assertEqual(captured["close_calls"], 1)
+
+
+    async def test_sync_sdk_client_is_closed_when_generation_fails(self):
+        captured = {}
+
+        class FakeModels:
+            def generate_content(self, **kwargs):
+                raise RuntimeError("simulated provider failure")
+
+        class FakeClient:
+            def __init__(self, **kwargs):
+                self.models = FakeModels()
+
+            def close(self):
+                captured["close_calls"] = captured.get("close_calls", 0) + 1
+
+        with patch.object(gemini_client.settings, "AI_REQUEST_TIMEOUT", 0.025), patch.object(
+            gemini_client, "API_KEY", "test-key"
+        ), patch.object(
+            gemini_client, "_genai_mod", SimpleNamespace(Client=FakeClient)
+        ):
+            result = await gemini_client.call_gemini("test prompt")
+
+        self.assertIn("هیچ متد سازگاری", result)
+        self.assertEqual(captured["close_calls"], 1)
 
     async def test_rate_limited_direct_gemini_call_does_not_contact_provider(self):
         with patch(

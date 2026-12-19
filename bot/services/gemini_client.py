@@ -66,6 +66,7 @@ async def call_gemini(
     timeout_ms = max(1, int(timeout_seconds * 1000))
 
     def _sync_call():
+        client = None
         try:
             mod = _genai_mod
 
@@ -127,6 +128,13 @@ async def call_gemini(
         except Exception as exc:
             logger.exception("Gemini generation failed: %s", exc)
             return f"⚠️ خطا در فراخوانی Gemini: {exc}"
+        finally:
+            close = getattr(client, "close", None) if client is not None else None
+            if callable(close):
+                try:
+                    close()
+                except Exception:
+                    logger.warning("Failed to close Gemini SDK client", exc_info=True)
 
     try:
         result = await asyncio.wait_for(
