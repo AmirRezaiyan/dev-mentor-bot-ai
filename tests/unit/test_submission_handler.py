@@ -2,6 +2,8 @@ import tempfile
 import unittest
 from pathlib import Path
 from uuid import uuid4
+
+from asgiref.sync import sync_to_async
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
@@ -482,9 +484,9 @@ class SubmissionHandlerTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_cancel_command_releases_pending_claim_using_internal_user_id(self):
         telegram_id = 9_000_000_000 + uuid4().int % 1_000_000_000
-        user = BotUser.objects.create(telegram_id=telegram_id)
+        user = await sync_to_async(BotUser.objects.create)(telegram_id=telegram_id)
         token = uuid4()
-        claim = SubmissionClaim.objects.create(
+        claim = await sync_to_async(SubmissionClaim.objects.create)(
             user=user,
             date=submission.timezone.localdate(),
             claim_token=token,
@@ -492,9 +494,13 @@ class SubmissionHandlerTests(unittest.IsolatedAsyncioTestCase):
         self.state.data["claim_token"] = str(token)
         message = FakeMessage(text="/cancel", user_id=telegram_id)
 
-        await submission.cancel_submission(message, self.state)
+        with patch.object(submission, "sync_to_async", sync_to_async):
+            await submission.cancel_submission(message, self.state)
 
-        self.assertFalse(SubmissionClaim.objects.filter(pk=claim.pk).exists())
+        claim_exists = await sync_to_async(
+            lambda: SubmissionClaim.objects.filter(pk=claim.pk).exists()
+        )()
+        self.assertFalse(claim_exists)
         self.assertTrue(self.state.cleared)
 
     async def test_fsm_is_cleared_even_if_terminal_telegram_response_fails(self):
