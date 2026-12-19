@@ -54,12 +54,30 @@ async def _read_document_text(message: Message) -> str | None:
 async def _cancel_submission(message: Message, state: FSMContext):
     data = await state.get_data()
     claim_token = data.get("claim_token")
-    user_id = getattr(getattr(message, "from_user", None), "id", None)
-    if user_id is not None and claim_token:
+    telegram_user_id = getattr(getattr(message, "from_user", None), "id", None)
+    if telegram_user_id is not None and claim_token:
         try:
-            await sync_to_async(release_submission_claim)(user_id, timezone.localdate(), claim_token)
-        except Exception as exc:
-            logger.exception("Failed to release cancelled submission reservation: %s", exc)
+            bot_user_id = await sync_to_async(
+                lambda: BotUser.objects.filter(telegram_id=telegram_user_id)
+                .values_list("pk", flat=True)
+                .first()
+            )()
+            if bot_user_id is not None:
+                await sync_to_async(release_submission_claim)(
+                    bot_user_id,
+                    timezone.localdate(),
+                    claim_token,
+                )
+            else:
+                logger.warning(
+                    "Cannot release cancelled submission reservation; BotUser not found for telegram_id=%s",
+                    telegram_user_id,
+                )
+        except Exception:
+            logger.exception(
+                "Failed to release cancelled submission reservation for telegram_id=%s",
+                telegram_user_id,
+            )
     await state.clear()
 
 

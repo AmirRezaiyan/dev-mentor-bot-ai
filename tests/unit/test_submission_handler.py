@@ -1,12 +1,14 @@
 import tempfile
 import unittest
 from pathlib import Path
+from uuid import uuid4
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
 from aiogram.types import Document
 
 from tests import support  # Initializes Django and an isolated in-memory test database.
+from bot.models import BotUser, SubmissionClaim
 from bot.handlers import submission
 
 
@@ -478,17 +480,21 @@ class SubmissionHandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.state.cleared)
         self.assertTrue(message.answers)
 
-    async def test_cancel_command_releases_pending_claim(self):
-        cancel = getattr(submission, "cancel_submission", None)
-        self.state.data["claim_token"] = "claimed-token"
-        message = FakeMessage(text="/cancel")
+    async def test_cancel_command_releases_pending_claim_using_internal_user_id(self):
+        telegram_id = 9_000_000_000 + uuid4().int % 1_000_000_000
+        user = BotUser.objects.create(telegram_id=telegram_id)
+        token = uuid4()
+        claim = SubmissionClaim.objects.create(
+            user=user,
+            date=submission.timezone.localdate(),
+            claim_token=token,
+        )
+        self.state.data["claim_token"] = str(token)
+        message = FakeMessage(text="/cancel", user_id=telegram_id)
 
-        with patch.object(submission, "sync_to_async", self._sync_to_async), patch.object(
-            submission, "release_submission_claim"
-        ) as release:
-            await cancel(message, self.state)
+        await submission.cancel_submission(message, self.state)
 
-        release.assert_called_once_with(73, submission.timezone.localdate(), "claimed-token")
+        self.assertFalse(SubmissionClaim.objects.filter(pk=claim.pk).exists())
         self.assertTrue(self.state.cleared)
 
     async def test_fsm_is_cleared_even_if_terminal_telegram_response_fails(self):
