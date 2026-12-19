@@ -69,7 +69,8 @@ class GeminiClientTests(unittest.IsolatedAsyncioTestCase):
         ):
             result = await gemini_client.call_gemini("test prompt")
 
-        self.assertIn("هیچ متد سازگاری", result)
+        self.assertIn("خطا در فراخوانی Gemini", result)
+        self.assertIn("simulated provider failure", result)
         self.assertEqual(captured["close_calls"], 1)
 
     async def test_rate_limited_direct_gemini_call_does_not_contact_provider(self):

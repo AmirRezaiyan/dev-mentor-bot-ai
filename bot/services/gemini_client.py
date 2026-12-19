@@ -70,24 +70,26 @@ async def call_gemini(
         try:
             mod = _genai_mod
 
-            try:
-                Client = getattr(mod, "Client", None)
-                if Client:
-                    client_kwargs = {"http_options": {"timeout": timeout_ms}}
-                    if API_KEY:
-                        client_kwargs["api_key"] = API_KEY
-                    client = Client(**client_kwargs)
-                    if hasattr(client, "models") and hasattr(client.models, "generate_content"):
-                        resp = client.models.generate_content(model=model, contents=[prompt])
-                        text = getattr(resp, "text", None)
-                        if text:
-                            return text.strip()
-                        gens = getattr(resp, "generations", None)
-                        if gens:
-                            return getattr(gens[0], "text", str(gens[0])).strip()
-                        return str(resp)
-            except Exception:
-                pass
+            Client = getattr(mod, "Client", None)
+            if Client:
+                client_kwargs = {"http_options": {"timeout": timeout_ms}}
+                if API_KEY:
+                    client_kwargs["api_key"] = API_KEY
+                client = Client(**client_kwargs)
+                models_attr = getattr(client, "models", None)
+                generate_content = getattr(models_attr, "generate_content", None)
+                if not callable(generate_content):
+                    raise RuntimeError(
+                        "Google Gen AI Client does not expose models.generate_content"
+                    )
+                resp = generate_content(model=model, contents=[prompt])
+                text = getattr(resp, "text", None)
+                if text:
+                    return text.strip()
+                gens = getattr(resp, "generations", None)
+                if gens:
+                    return getattr(gens[0], "text", str(gens[0])).strip()
+                return str(resp)
 
             try:
                 models_attr = getattr(mod, "models", None)
