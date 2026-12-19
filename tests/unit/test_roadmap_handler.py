@@ -33,8 +33,9 @@ class FakeState:
 
 
 class FakeMessage:
-    def __init__(self, user_id):
+    def __init__(self, user_id, message_id=100):
         self.from_user = SimpleNamespace(id=user_id)
+        self.message_id = message_id
         self.answers = []
         self.edits = []
 
@@ -191,6 +192,42 @@ class RoadmapHandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(state.data["language_candidate"], "Python")
         self.assertTrue(query.answers[-1][1].get("show_alert"))
         self.assertFalse(message.answers)
+
+    async def test_old_setup_keyboard_cannot_cancel_a_new_setup_in_same_fsm_state(self):
+        state = FakeState()
+        await state.set_state(RoadmapSetup.confirming_known_skills)
+        await state.update_data(
+            template_key="django_backend",
+            selected_skill_keys=["python_fundamentals"],
+            setup_message_id=200,
+        )
+        old_message = FakeMessage(self.user.telegram_id, message_id=199)
+        query = FakeCallback("roadmap:cancel_setup", old_message, self.user.telegram_id)
+
+        await roadmap_handler.cancel_roadmap_setup_callback(query, state)
+
+        self.assertEqual(state.value, RoadmapSetup.confirming_known_skills.state)
+        self.assertEqual(state.data["selected_skill_keys"], ["python_fundamentals"])
+        self.assertEqual(state.data["setup_message_id"], 200)
+        self.assertTrue(query.answers[-1][1].get("show_alert"))
+        self.assertFalse(old_message.answers)
+
+    async def test_old_skill_keyboard_cannot_change_new_setup_selection(self):
+        state = FakeState()
+        await state.set_state(RoadmapSetup.confirming_known_skills)
+        await state.update_data(
+            template_key="django_backend",
+            selected_skill_keys=[],
+            setup_message_id=200,
+        )
+        old_message = FakeMessage(self.user.telegram_id, message_id=199)
+        query = FakeCallback("roadmap:skill:python_fundamentals", old_message, self.user.telegram_id)
+
+        await roadmap_handler.toggle_known_skill_callback(query, state)
+
+        self.assertEqual(state.data["selected_skill_keys"], [])
+        self.assertTrue(query.answers[-1][1].get("show_alert"))
+        self.assertFalse(old_message.edits)
 
     async def test_active_roadmap_setup_can_be_cancelled(self):
         state = FakeState()

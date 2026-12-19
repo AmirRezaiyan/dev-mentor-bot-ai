@@ -77,11 +77,18 @@ async def _reply(message: Message, text: str, keyboard=None, *, parse_mode: str 
         kwargs["parse_mode"] = parse_mode
     if edit and hasattr(message, "edit_text"):
         try:
-            await message.edit_text(text, **kwargs)
-            return
+            return await message.edit_text(text, **kwargs)
         except Exception:
             logger.exception("Could not edit roadmap message")
-    await message.answer(text, **kwargs)
+    return await message.answer(text, **kwargs)
+
+
+async def _is_current_setup_message(query: CallbackQuery, state) -> bool:
+    data = await state.get_data()
+    expected_message_id = data.get("setup_message_id")
+    if expected_message_id is None:
+        return True
+    return getattr(query.message, "message_id", None) == expected_message_id
 
 
 async def _send_overview(
@@ -133,13 +140,16 @@ async def _begin_setup(
         selected_skill_keys=sorted(selected),
         replacement_roadmap_id=replacement_roadmap_id,
     )
-    await _reply(
+    setup_message = await _reply(
         message,
         format_roadmap_setup(template, selected),
         roadmap_setup_keyboard(template, selected),
         parse_mode="HTML",
         edit=edit,
     )
+    setup_message_id = getattr(setup_message, "message_id", None) or getattr(message, "message_id", None)
+    if setup_message_id is not None:
+        await state.update_data(setup_message_id=setup_message_id)
 
 
 @router.message(Command("roadmap"))
@@ -168,7 +178,14 @@ async def toggle_known_skill_callback(query: CallbackQuery, state):
     if await state.get_state() != RoadmapSetup.confirming_known_skills.state:
         await query.answer("این مرحله منقضی شده است. /roadmap را دوباره بزن.", show_alert=True)
         return
+    if not await _is_current_setup_message(query, state):
+        await query.answer("این دکمه متعلق به مرحلهٔ قبلی است.", show_alert=True)
+        return
     data = await state.get_data()
+    expected_message_id = data.get("setup_message_id")
+    if expected_message_id is not None and query.message.message_id != expected_message_id:
+        await query.answer("این دکمه متعلق به مرحلهٔ قبلی است.", show_alert=True)
+        return
     try:
         template = get_template(data.get("template_key", ""))
     except Exception:
@@ -246,6 +263,9 @@ async def cancel_roadmap_setup_callback(query: CallbackQuery, state):
         return
     if await state.get_state() != RoadmapSetup.confirming_known_skills.state:
         await query.answer("این مرحله منقضی شده است؛ وضعیت فعلی تغییر نکرد.", show_alert=True)
+        return
+    if not await _is_current_setup_message(query, state):
+        await query.answer("این دکمه متعلق به مرحلهٔ قبلی است؛ وضعیت فعلی تغییر نکرد.", show_alert=True)
         return
     await query.answer()
     await state.clear()
