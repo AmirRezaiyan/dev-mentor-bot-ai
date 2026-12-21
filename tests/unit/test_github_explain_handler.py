@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, patch
 from tests import support
 from bot.handlers import github_explain
 from bot.utils.security import UserRateLimiter
+from bot.states import GitHubExplanation, Onboarding
 
 
 class FakeMessage:
@@ -18,11 +19,24 @@ class FakeMessage:
 
 
 class FakeState:
-    def __init__(self, data):
+    def __init__(self, data, current=GitHubExplanation.awaiting_url.state):
         self.data = data
+        self.current = current
+        self.cleared = False
+
+    async def get_state(self):
+        return self.current
 
     async def get_data(self):
-        return self.data
+        return dict(self.data)
+
+    async def clear(self):
+        self.current = None
+        self.data.clear()
+        self.cleared = True
+
+    async def set_state(self, value):
+        self.current = value.state
 
 
 class FakeCallback:
@@ -113,6 +127,21 @@ class GitHubExplainHandlerTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(len(callback.answers), 1)
         retry_mock.assert_awaited_once_with(message, 1, "https://github.com/acme/widget", state)
+
+    async def test_stale_retry_callback_does_not_replace_an_unrelated_fsm_state(self):
+        message = FakeMessage()
+        callback = FakeCallback(message=message)
+        state = FakeState(
+            {"repo_url": "https://github.com/acme/widget"},
+            current=Onboarding.language.state,
+        )
+
+        await github_explain.retry_github_explanation(callback, state)
+
+        self.service.assert_not_awaited()
+        self.assertEqual(state.current, Onboarding.language.state)
+        self.assertEqual(state.data["repo_url"], "https://github.com/acme/widget")
+        self.assertIn("منقضی", callback.answers[-1])
 
     async def test_github_rate_limit_uses_requesting_user_not_bot_message(self):
         message = FakeMessage(user_id=999, text="status message")

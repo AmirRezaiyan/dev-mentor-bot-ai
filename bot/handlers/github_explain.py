@@ -61,6 +61,7 @@ async def _explain_repository(message: Message, user_id: int, repo_url: str, sta
         return
     if state:
         try:
+            await state.clear()
             await state.set_state(GitHubExplanation.awaiting_url)
             await state.update_data(repo_url=repo_url)
         except Exception:
@@ -106,6 +107,7 @@ async def explain_github_command(message: Message, state: FSMContext | None = No
     repo_url = _extract_repo_url(message.text or "")
     if not repo_url:
         if state:
+            await state.clear()
             await state.set_state(GitHubExplanation.awaiting_url)
         await message.answer(
             "یک لینک معتبر از مخزن عمومی GitHub بفرست؛ نمونه: https://github.com/owner/repository\nبرای لغو، «لغو عملیات» را بزن.",
@@ -158,6 +160,12 @@ async def catch_github_url(message: Message):
 
 @router.callback_query(F.data == "github:retry")
 async def retry_github_explanation(query: CallbackQuery, state: FSMContext):
+    if not query.message:
+        await query.answer("این پیام دیگر در دسترس نیست.", show_alert=True)
+        return
+    if await state.get_state() != GitHubExplanation.awaiting_url.state:
+        await query.answer("این درخواست منقضی شده است؛ وضعیت فعلی تغییر نکرد.", show_alert=True)
+        return
     await query.answer("در حال تلاش دوباره…")
     data = await state.get_data()
     repo_url = data.get("repo_url")
