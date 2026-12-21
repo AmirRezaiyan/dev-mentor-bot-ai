@@ -89,7 +89,7 @@ class OnboardingHandlerTests(unittest.IsolatedAsyncioTestCase):
 
         save.assert_not_awaited()
         self.assertEqual(state.value, Onboarding.language_confirm.state)
-        self.assertEqual(state.data["language_candidate"], "Kotlin")
+        self.assertEqual(state.data["language_candidate"], "Ballerina")
         self.assertTrue(stale_query.answers[-1][1].get("show_alert"))
 
 
