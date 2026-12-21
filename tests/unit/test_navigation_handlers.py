@@ -158,6 +158,30 @@ class NavigationHandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(kwargs["parse_mode"], "HTML")
         self.assertIsNotNone(kwargs["reply_markup"])
 
+
+    async def test_profile_edit_failure_acknowledges_callback_only_once(self):
+        answers = []
+
+        async def answer(text=None, **kwargs):
+            answers.append((text, kwargs))
+
+        query = SimpleNamespace(
+            message=FakeMessage(),
+            from_user=SimpleNamespace(id=73),
+            answer=answer,
+        )
+        state = FakeState()
+        with patch.object(
+            profile,
+            "clear_active_submission_state",
+            AsyncMock(return_value=False),
+        ):
+            await profile.edit_profile_callback(query, state)
+
+        self.assertEqual(len(answers), 1)
+        self.assertTrue(answers[0][1].get("show_alert"))
+        self.assertIsNone(state.current)
+
     async def test_unknown_message_receives_main_menu_fallback(self):
         message = FakeMessage("what now?")
 

@@ -102,16 +102,21 @@ class SubmissionStateCleanupTests(unittest.IsolatedAsyncioTestCase):
             },
         )
 
+        from asgiref.sync import sync_to_async as real_sync_to_async
+
         def release_then_replace_state(function, **kwargs):
-            async def run():
-                result = function()
+            async def run(*args, **inner_kwargs):
+                result = await real_sync_to_async(
+                    function,
+                    thread_sensitive=False,
+                )(*args, **inner_kwargs)
                 state.current = ChallengeSubmission.awaiting_submission.state
                 state.data = {
                     "submission_session_id": "new-session",
                     "challenge_key": "new-challenge",
                 }
                 return result
-            return run()
+            return run
 
         with patch.object(cleanup, "sync_to_async", side_effect=release_then_replace_state):
             result = await cleanup.clear_active_submission_state(state, user.telegram_id)

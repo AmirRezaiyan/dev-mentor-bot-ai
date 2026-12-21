@@ -46,13 +46,14 @@ async def profile_handler(message: Message):
 
 @router.callback_query(F.data == "profile:edit")
 async def edit_profile_callback(query: CallbackQuery, state: FSMContext):
-    await query.answer()
     if not query.message or not hasattr(query.message, "answer"):
+        await query.answer("این پیام دیگر در دسترس نیست.", show_alert=True)
         return
     cleanup_result = await clear_active_submission_state(state, query.from_user.id)
     if cleanup_result is False:
         await query.answer("نتوانستم رزرو ارسال قبلی را آزاد کنم؛ وضعیت فعلی حفظ شد.", show_alert=True)
         return
+    await query.answer()
     await state.clear()
     await state.set_state(Onboarding.language)
     await query.message.answer(
