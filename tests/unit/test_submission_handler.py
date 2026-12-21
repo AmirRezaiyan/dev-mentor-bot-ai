@@ -346,6 +346,27 @@ class SubmissionHandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(any("تبریک" in answer for answer in message.answers))
         self.assertTrue(any("بازخورد AI فعلاً ممکن نیست" in answer for answer in message.answers))
 
+
+    async def test_claim_is_released_when_fsm_metadata_cannot_be_persisted(self):
+        message = FakeMessage(text="print('solution')")
+        database_mocks = self._start_database_mocks()
+        self.state.update_data = AsyncMock(side_effect=RuntimeError("Redis unavailable"))
+        verifier = patch.object(submission, "verify_submission", AsyncMock())
+        verifier_mock = verifier.start()
+        self.addCleanup(verifier.stop)
+
+        await submission.handle_submission(message, self.state)
+
+        database_mocks[-2].assert_called_once_with(
+            1,
+            submission.timezone.localdate(),
+            "claim-token",
+        )
+        verifier_mock.assert_not_awaited()
+        database_mocks[-1].assert_not_called()
+        self.assertTrue(self.state.cleared)
+        self.assertTrue(any("رزرو آزاد شد" in answer for answer in message.answers))
+
     async def test_file_download_failure_is_reported_without_verification(self):
         document = Document(file_id="file-id", file_unique_id="unique-id", file_name="solution.py", file_size=20)
         bot = SimpleNamespace(download=AsyncMock(side_effect=OSError("network")))

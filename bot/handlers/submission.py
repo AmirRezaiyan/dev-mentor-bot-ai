@@ -190,16 +190,29 @@ async def handle_submission(message: Message, state: FSMContext):
         await answer_and_clear("⏳ ارسال امروز در حال بررسی است. لطفاً کمی صبر کنید.")
         return
 
-    await state.update_data(
-        claim_token=str(claim_token),
-        submission_date=today.isoformat(),
-    )
-
     async def release_claim():
         try:
             await sync_to_async(release_submission_claim)(user.id, today, claim_token)
         except Exception as exc:
             logger.exception("Failed to release daily submission reservation: %s", exc)
+
+    try:
+        await state.update_data(
+            claim_token=str(claim_token),
+            submission_date=today.isoformat(),
+        )
+    except Exception:
+        logger.exception("Could not persist submission claim metadata in FSM user_id=%s", user_id)
+        await release_claim()
+        try:
+            await clear_submission_state_if_current(state, submission_session_id)
+        except Exception:
+            logger.exception("Could not clear submission FSM after metadata persistence failed user_id=%s", user_id)
+        try:
+            await message.answer("ارسال راه‌حل آماده نشد؛ رزرو آزاد شد و هیچ تلاشی ثبت نشد. دوباره /challenge_done را بزن.")
+        except Exception:
+            logger.exception("Could not report submission setup failure user_id=%s", user_id)
+        return
 
     try:
         progress_message = await message.answer(
