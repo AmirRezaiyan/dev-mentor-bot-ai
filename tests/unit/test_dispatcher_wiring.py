@@ -11,6 +11,10 @@ class DispatcherWiringTests(unittest.TestCase):
             app = importlib.import_module("bot.bot")
 
         self.assertIs(app.dp.sub_routers[-1], app.fallback_router)
+        self.assertLess(
+            app.dp.sub_routers.index(app.github_router),
+            app.dp.sub_routers.index(app.menu_router),
+        )
         callbacks = [handler.callback for handler in app.dp.errors.handlers]
         self.assertIn(app.global_error_handler, callbacks)
         from aiogram.fsm.storage.memory import MemoryStorage

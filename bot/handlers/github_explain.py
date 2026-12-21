@@ -10,7 +10,14 @@ from django.conf import settings
 from bot.services.github_explain_service import explain_github_repo
 from bot.states import GitHubExplanation
 from bot.utils.security import UserRateLimiter, parse_github_repo_url
-from bot.ui.keyboards import CANCEL_BUTTON, GITHUB_BUTTON, cancel_keyboard, main_menu_keyboard, retry_keyboard
+from bot.ui.keyboards import (
+    CANCEL_BUTTON,
+    GITHUB_BUTTON,
+    HELP_BUTTON,
+    cancel_keyboard,
+    main_menu_keyboard,
+    retry_keyboard,
+)
 from bot.ui.messages import format_result
 from bot.utils.submission_state import clear_active_submission_state
 
@@ -120,9 +127,21 @@ async def explain_github_command(message: Message, state: FSMContext | None = No
 @router.message(StateFilter(GitHubExplanation.awaiting_url), Command("cancel"))
 @router.message(StateFilter(GitHubExplanation.awaiting_url), Command("menu", "help"))
 @router.message(StateFilter(GitHubExplanation.awaiting_url), F.text == CANCEL_BUTTON)
+@router.message(StateFilter(GitHubExplanation.awaiting_url), F.text == HELP_BUTTON)
 async def cancel_github_explanation(message: Message, state: FSMContext):
     await state.clear()
     await message.answer("درخواست توضیح مخزن لغو شد.", reply_markup=main_menu_keyboard())
+
+
+@router.callback_query(StateFilter(GitHubExplanation.awaiting_url), F.data == "nav:menu")
+async def leave_github_for_menu_callback(query: CallbackQuery, state: FSMContext):
+    await query.answer()
+    await state.clear()
+    if query.message:
+        await query.message.answer(
+            "منوی اصلی\n\nیک بخش را برای ادامه انتخاب کن.",
+            reply_markup=main_menu_keyboard(),
+        )
 
 
 @router.message(StateFilter(GitHubExplanation.awaiting_url), F.text & ~F.text.startswith("/"))

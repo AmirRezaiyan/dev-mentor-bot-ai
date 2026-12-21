@@ -167,6 +167,29 @@ class GitHubExplainHandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(state.data["repo_url"], "https://github.com/acme/widget")
         self.assertIn("منقضی", callback.answers[-1])
 
+    async def test_menu_and_help_cancel_the_waiting_github_url_state(self):
+        for text in ("/menu", "/help", "❔ راهنما", "لغو عملیات"):
+            with self.subTest(text=text):
+                state = FakeState({"repo_url": "https://github.com/acme/widget"})
+                message = FakeMessage(user_id=1, text=text)
+
+                await github_explain.cancel_github_explanation(message, state)
+
+                self.assertTrue(state.cleared)
+                self.assertIsNone(state.current)
+                self.assertTrue(any("لغو شد" in answer for answer in message.answers))
+
+    async def test_menu_callback_clears_the_waiting_github_url_state(self):
+        state = FakeState({"repo_url": "https://github.com/acme/widget"})
+        message = FakeMessage()
+        callback = FakeCallback(message=message)
+
+        await github_explain.leave_github_for_menu_callback(callback, state)
+
+        self.assertTrue(state.cleared)
+        self.assertIsNone(state.current)
+        self.assertIn("منوی اصلی", message.answers[-1])
+
     async def test_github_rate_limit_uses_requesting_user_not_bot_message(self):
         message = FakeMessage(user_id=999, text="status message")
         limiter = patch.object(github_explain._explain_limiter, "allow", return_value=True)
