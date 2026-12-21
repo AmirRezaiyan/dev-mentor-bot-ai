@@ -80,6 +80,49 @@ class SubmissionStateCleanupTests(unittest.IsolatedAsyncioTestCase):
     async def test_missing_state_is_safe(self):
         self.assertIsNone(await clear_active_submission_state(None, 123))
 
+    async def test_old_cleanup_does_not_clear_new_state_created_while_claim_is_released(self):
+        from unittest.mock import patch
+        from bot.utils import submission_state as cleanup
+
+        user = await self._create_user()
+        submission_date = timezone.localdate()
+        token = uuid4()
+        await sync_to_async(SubmissionClaim.objects.create)(
+            user=user,
+            date=submission_date,
+            claim_token=token,
+        )
+        state = FakeState(
+            ChallengeSubmission.awaiting_submission.state,
+            {
+                "claim_token": str(token),
+                "submission_date": submission_date.isoformat(),
+                "submission_session_id": "old-session",
+                "challenge_key": "old-challenge",
+            },
+        )
+
+        def release_then_replace_state(function, **kwargs):
+            async def run():
+                result = function()
+                state.current = ChallengeSubmission.awaiting_submission.state
+                state.data = {
+                    "submission_session_id": "new-session",
+                    "challenge_key": "new-challenge",
+                }
+                return result
+            return run()
+
+        with patch.object(cleanup, "sync_to_async", side_effect=release_then_replace_state):
+            result = await cleanup.clear_active_submission_state(state, user.telegram_id)
+
+        remaining_claims = await sync_to_async(SubmissionClaim.objects.filter(user=user).count)()
+        self.assertTrue(result)
+        self.assertEqual(remaining_claims, 0)
+        self.assertFalse(state.cleared)
+        self.assertEqual(state.data["submission_session_id"], "new-session")
+        self.assertEqual(state.data["challenge_key"], "new-challenge")
+
 
 
 class SubmissionSessionIsolationTests(unittest.IsolatedAsyncioTestCase):

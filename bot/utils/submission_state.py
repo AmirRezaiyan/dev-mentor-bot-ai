@@ -40,6 +40,9 @@ async def clear_active_submission_state(state, telegram_user_id: int | None) -> 
         logger.error("Invalid submission date type in FSM data; preserving submission state")
         return False
 
+    original_session_id = data.get("submission_session_id")
+    original_challenge_key = data.get("challenge_key")
+
     if claim_token:
         if telegram_user_id is None:
             logger.error("Cannot release pending submission claim without Telegram user id")
@@ -68,6 +71,21 @@ async def clear_active_submission_state(state, telegram_user_id: int | None) -> 
                 telegram_user_id,
             )
             return False
+
+    # The database release above is asynchronous. Another update may have
+    # replaced this FSM state while it was in flight; never clear that newer
+    # state as part of cleaning up the old submission.
+    if await state.get_state() != ChallengeSubmission.awaiting_submission.state:
+        return True
+    current_data = await state.get_data()
+    same_submission = (
+        current_data.get("submission_session_id") == original_session_id
+        and current_data.get("claim_token") == claim_token
+        and current_data.get("submission_date") == raw_submission_date
+        and current_data.get("challenge_key") == original_challenge_key
+    )
+    if not same_submission:
+        return True
 
     await state.clear()
     return True
