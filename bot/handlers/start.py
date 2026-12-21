@@ -10,6 +10,7 @@ from bot.states import Onboarding
 from bot.models import BotUser
 from bot.ui.keyboards import main_menu_keyboard, onboarding_keyboard
 from bot.ui.messages import format_onboarding_prompt, format_profile
+from bot.utils.submission_state import clear_active_submission_state
 
 logger = logging.getLogger(__name__)
 router = Router()
@@ -42,6 +43,8 @@ def get_or_create_user_safe(from_user):
 @router.message(CommandStart())
 async def start_handler(message: Message, state: FSMContext):
     user_id = getattr(getattr(message, "from_user", None), "id", None)
+    if user_id is not None:
+        await clear_active_submission_state(state, user_id)
     if user_id is None:
         await message.answer("شناسهٔ کاربری در دسترس نیست. لطفاً دوباره /start را بزن.")
         return
@@ -81,6 +84,8 @@ async def start_handler(message: Message, state: FSMContext):
 @router.message(Command("restart_onboarding"))
 async def restart_onboarding(message: Message, state: FSMContext):
     user_id = getattr(getattr(message, "from_user", None), "id", None)
+    if user_id is not None:
+        await clear_active_submission_state(state, user_id)
     if user_id is None:
         await message.answer("شناسهٔ کاربری در دسترس نیست. لطفاً دوباره تلاش کن.")
         return

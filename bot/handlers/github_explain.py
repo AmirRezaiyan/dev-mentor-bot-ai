@@ -12,6 +12,7 @@ from bot.states import GitHubExplanation
 from bot.utils.security import UserRateLimiter, parse_github_repo_url
 from bot.ui.keyboards import CANCEL_BUTTON, GITHUB_BUTTON, cancel_keyboard, main_menu_keyboard, retry_keyboard
 from bot.ui.messages import format_result
+from bot.utils.submission_state import clear_active_submission_state
 
 logger = logging.getLogger(__name__)
 router = Router()
@@ -98,6 +99,7 @@ async def explain_github_command(message: Message, state: FSMContext | None = No
     if user_id is None:
         await message.answer("برای ادامه، کمی صبر کن و سپس از یک حساب کاربری معتبر درخواست بده.")
         return
+    await clear_active_submission_state(state, user_id)
     repo_url = _extract_repo_url(message.text or "")
     if not repo_url:
         if state:

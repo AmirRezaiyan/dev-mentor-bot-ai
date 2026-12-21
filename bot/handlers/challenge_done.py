@@ -11,6 +11,7 @@ from bot.models import BotUser, DailyChallenge, ChallengeAttempt
 from bot.states import ChallengeSubmission
 from bot.utils.security import ALLOWED_SUBMISSION_EXTENSIONS
 from bot.ui.keyboards import SUBMIT_SOLUTION_BUTTON, main_menu_keyboard, submission_keyboard
+from bot.utils.submission_state import clear_active_submission_state
 
 router = Router()
 logger = logging.getLogger(__name__)
@@ -55,6 +56,7 @@ async def _begin_submission(message: Message, user_id: int, state: FSMContext):
         return
 
     try:
+        await clear_active_submission_state(state, user_id)
         await state.set_state(ChallengeSubmission.awaiting_submission)
         await state.update_data(challenge_key=dc.challenge_key)
     except Exception:

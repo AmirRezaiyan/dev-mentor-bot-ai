@@ -18,6 +18,7 @@ from bot.services.roadmap_service import (
     get_active_roadmap,
 )
 from bot.states import RoadmapSetup
+from bot.utils.submission_state import clear_active_submission_state
 from bot.ui.keyboards import (
     ROADMAP_BUTTON,
     main_menu_keyboard,
@@ -133,6 +134,7 @@ async def _begin_setup(
     known = await _get_known_skill_keys(user.pk)
     allowed = {node.skill_key for node in template.nodes}
     selected = known & allowed
+    await clear_active_submission_state(state, user.telegram_id)
     await state.clear()
     await state.set_state(RoadmapSetup.confirming_known_skills)
     await state.update_data(

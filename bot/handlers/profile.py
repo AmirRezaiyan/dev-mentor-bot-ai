@@ -9,6 +9,7 @@ from bot.models import BotUser
 from bot.states import Onboarding
 from bot.ui.keyboards import PROFILE_BUTTON, main_menu_keyboard, onboarding_keyboard, profile_keyboard
 from bot.ui.messages import format_onboarding_prompt, format_profile
+from bot.utils.submission_state import clear_active_submission_state
 
 router = Router()
 logger = logging.getLogger(__name__)
@@ -48,6 +49,7 @@ async def edit_profile_callback(query: CallbackQuery, state: FSMContext):
     await query.answer()
     if not query.message or not hasattr(query.message, "answer"):
         return
+    await clear_active_submission_state(state, query.from_user.id)
     await state.clear()
     await state.set_state(Onboarding.language)
     await query.message.answer(

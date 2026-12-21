@@ -22,6 +22,7 @@ from bot.services.challenge_service import (
 )
 from bot.ui.keyboards import CANCEL_BUTTON, main_menu_keyboard, submission_keyboard
 from bot.ui.messages import escape_html, format_submission_feedback
+from bot.utils.submission_state import clear_active_submission_state
 
 router = Router()
 logger = logging.getLogger(__name__)
@@ -52,33 +53,8 @@ async def _read_document_text(message: Message) -> str | None:
         return None
 
 async def _cancel_submission(message: Message, state: FSMContext):
-    data = await state.get_data()
-    claim_token = data.get("claim_token")
     telegram_user_id = getattr(getattr(message, "from_user", None), "id", None)
-    if telegram_user_id is not None and claim_token:
-        try:
-            bot_user_id = await sync_to_async(
-                lambda: BotUser.objects.filter(telegram_id=telegram_user_id)
-                .values_list("pk", flat=True)
-                .first()
-            )()
-            if bot_user_id is not None:
-                await sync_to_async(release_submission_claim)(
-                    bot_user_id,
-                    timezone.localdate(),
-                    claim_token,
-                )
-            else:
-                logger.warning(
-                    "Cannot release cancelled submission reservation; BotUser not found for telegram_id=%s",
-                    telegram_user_id,
-                )
-        except Exception:
-            logger.exception(
-                "Failed to release cancelled submission reservation for telegram_id=%s",
-                telegram_user_id,
-            )
-    await state.clear()
+    await clear_active_submission_state(state, telegram_user_id)
 
 
 @router.message(StateFilter(ChallengeSubmission.awaiting_submission), Command("cancel"))
@@ -205,7 +181,10 @@ async def handle_submission(message: Message, state: FSMContext):
         await answer_and_clear("⏳ ارسال امروز در حال بررسی است. لطفاً کمی صبر کنید.")
         return
 
-    await state.update_data(claim_token=str(claim_token))
+    await state.update_data(
+        claim_token=str(claim_token),
+        submission_date=today.isoformat(),
+    )
 
     async def release_claim():
         try:
