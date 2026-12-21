@@ -22,7 +22,10 @@ from bot.services.challenge_service import (
 )
 from bot.ui.keyboards import CANCEL_BUTTON, main_menu_keyboard, submission_keyboard
 from bot.ui.messages import escape_html, format_submission_feedback
-from bot.utils.submission_state import clear_active_submission_state
+from bot.utils.submission_state import (
+    clear_active_submission_state,
+    clear_submission_state_if_current,
+)
 
 router = Router()
 logger = logging.getLogger(__name__)
@@ -79,6 +82,7 @@ async def leave_submission_for_menu(message: Message, state: FSMContext):
 async def handle_submission(message: Message, state: FSMContext):
     data = await state.get_data()
     challenge_key = data.get("challenge_key")
+    submission_session_id = data.get("submission_session_id")
     progress_message = None
 
     async def update_progress(text: str, *, parse_mode: str | None = None):
@@ -96,7 +100,7 @@ async def handle_submission(message: Message, state: FSMContext):
         try:
             await update_progress(text)
         finally:
-            await state.clear()
+            await clear_submission_state_if_current(state, submission_session_id)
 
     user_id = getattr(getattr(message, "from_user", None), "id", None)
     if user_id is None:
@@ -204,7 +208,7 @@ async def handle_submission(message: Message, state: FSMContext):
     except Exception as exc:
         logger.exception("Failed to send submission progress message user_id=%s", user_id)
         await release_claim()
-        await state.clear()
+        await clear_submission_state_if_current(state, submission_session_id)
         raise
 
     try:
@@ -353,7 +357,7 @@ async def handle_submission(message: Message, state: FSMContext):
     )
     completion_notices = "\n\n".join(text for text in (roadmap_notice, difficulty_notice) if text)
 
-    await state.clear()
+    await clear_submission_state_if_current(state, submission_session_id)
 
     try:
         feedback_obj, used_local = await review_code_structured(

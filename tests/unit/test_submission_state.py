@@ -83,3 +83,33 @@ class SubmissionStateCleanupTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+
+class SubmissionSessionIsolationTests(unittest.IsolatedAsyncioTestCase):
+    async def test_old_submission_handler_cannot_clear_a_new_session(self):
+        from bot.utils.submission_state import clear_submission_state_if_current
+
+        state = FakeState(
+            ChallengeSubmission.awaiting_submission.state,
+            {"submission_session_id": "new-session"},
+        )
+
+        cleared = await clear_submission_state_if_current(state, "old-session")
+
+        self.assertFalse(cleared)
+        self.assertFalse(state.cleared)
+        self.assertEqual(state.data["submission_session_id"], "new-session")
+
+    async def test_current_submission_handler_can_clear_its_own_session(self):
+        from bot.utils.submission_state import clear_submission_state_if_current
+
+        state = FakeState(
+            ChallengeSubmission.awaiting_submission.state,
+            {"submission_session_id": "current-session"},
+        )
+
+        cleared = await clear_submission_state_if_current(state, "current-session")
+
+        self.assertTrue(cleared)
+        self.assertTrue(state.cleared)

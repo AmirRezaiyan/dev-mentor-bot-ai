@@ -100,6 +100,7 @@ class NavigationHandlerTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(state.current, ChallengeSubmission.awaiting_submission.state)
         self.assertEqual(state.data["challenge_key"], "today-key")
+        self.assertTrue(state.data["submission_session_id"])
         self.assertIn(".py", message.answers[-1][0])
         self.assertIn("۲۰۰ کیلوبایت", message.answers[-1][0])
 

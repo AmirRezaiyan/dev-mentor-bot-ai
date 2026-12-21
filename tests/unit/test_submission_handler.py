@@ -18,7 +18,7 @@ class FakeState:
     def __init__(self):
         self.cleared = False
         self.current = submission.ChallengeSubmission.awaiting_submission.state
-        self.data = {"challenge_key": "today-key"}
+        self.data = {"challenge_key": "today-key", "submission_session_id": "test-session"}
 
     async def get_state(self):
         return self.current

@@ -71,3 +71,15 @@ async def clear_active_submission_state(state, telegram_user_id: int | None) -> 
 
     await state.clear()
     return True
+
+
+
+async def clear_submission_state_if_current(state, expected_session_id: str | None) -> bool:
+    """Clear only the submission FSM session that started the current handler."""
+    if state is None or await state.get_state() != ChallengeSubmission.awaiting_submission.state:
+        return False
+    data = await state.get_data()
+    if data.get("submission_session_id") != expected_session_id:
+        return False
+    await state.clear()
+    return True

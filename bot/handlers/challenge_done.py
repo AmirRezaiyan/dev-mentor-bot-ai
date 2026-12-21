@@ -1,4 +1,5 @@
 import logging
+from uuid import uuid4
 
 from aiogram import F, Router
 from aiogram.filters import Command
@@ -60,8 +61,12 @@ async def _begin_submission(message: Message, user_id: int, state: FSMContext):
         if cleanup_result is False:
             await message.answer("ارسال قبلی هنوز رزرو فعال دارد و نتوانستم آن را آزاد کنم. کمی بعد دوباره تلاش کن یا /cancel را بزن.")
             return
+        await state.clear()
         await state.set_state(ChallengeSubmission.awaiting_submission)
-        await state.update_data(challenge_key=dc.challenge_key)
+        await state.update_data(
+            challenge_key=dc.challenge_key,
+            submission_session_id=uuid4().hex,
+        )
     except Exception:
         logger.exception("Could not initialize submission state user_id=%s", user_id)
         await message.answer("نتوانستم حالت ارسال را شروع کنم. دوباره /challenge_done را بزن.", reply_markup=main_menu_keyboard())
