@@ -55,6 +55,28 @@ class SubmissionStateCleanupTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(exists)
         self.assertTrue(state.cleared)
 
+
+    async def test_legacy_fsm_without_submission_date_releases_previous_day_claim(self):
+        user = await self._create_user()
+        token = uuid4()
+        previous_day = timezone.localdate() - timedelta(days=1)
+        claim = await sync_to_async(SubmissionClaim.objects.create)(
+            user=user,
+            date=previous_day,
+            claim_token=token,
+        )
+        state = FakeState(
+            ChallengeSubmission.awaiting_submission.state,
+            {"claim_token": str(token), "challenge_key": "legacy-key"},
+        )
+
+        result = await clear_active_submission_state(state, user.telegram_id)
+
+        exists = await sync_to_async(SubmissionClaim.objects.filter(pk=claim.pk).exists)()
+        self.assertTrue(result)
+        self.assertFalse(exists)
+        self.assertTrue(state.cleared)
+
     async def test_preserves_submission_state_when_claim_release_cannot_be_validated(self):
         state = FakeState(
             ChallengeSubmission.awaiting_submission.state,

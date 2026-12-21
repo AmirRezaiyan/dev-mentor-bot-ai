@@ -6,7 +6,7 @@ from datetime import date
 from asgiref.sync import sync_to_async
 from django.utils import timezone
 
-from bot.models import BotUser
+from bot.models import BotUser, SubmissionClaim
 from bot.services.challenge_service import release_submission_claim
 from bot.states import ChallengeSubmission
 
@@ -56,7 +56,16 @@ async def clear_active_submission_state(state, telegram_user_id: int | None) -> 
                 )
                 if user_id is None:
                     return False
-                release_submission_claim(user_id, submission_date, claim_token)
+                if raw_submission_date is None:
+                    # Older FSM sessions did not persist the claim date. The
+                    # claim token is unique per user, so use it to locate the
+                    # exact reservation even when midnight has passed.
+                    SubmissionClaim.objects.filter(
+                        user_id=user_id,
+                        claim_token=claim_token,
+                    ).delete()
+                else:
+                    release_submission_claim(user_id, submission_date, claim_token)
                 return True
 
             released = await sync_to_async(_release)()
