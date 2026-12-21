@@ -187,7 +187,9 @@ async def handle_submission(message: Message, state: FSMContext):
         await answer_and_clear("❌ خطایی هنگام آماده‌سازی ثبت تلاش رخ داد.")
         return
     if claim_token is None:
-        await answer_and_clear("⏳ ارسال امروز در حال بررسی است. لطفاً کمی صبر کنید.")
+        # Another handler owns the active submission claim. Preserve the shared
+        # FSM state so this duplicate/concurrent update cannot cancel that flow.
+        await update_progress("⏳ ارسال امروز در حال بررسی است. لطفاً کمی صبر کنید.")
         return
 
     async def release_claim():

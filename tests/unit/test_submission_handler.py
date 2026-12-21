@@ -146,7 +146,8 @@ class SubmissionHandlerTests(unittest.IsolatedAsyncioTestCase):
         verifier_mock.assert_not_awaited()
         database_mocks[-1].assert_not_called()
         database_mocks[-2].assert_not_called()
-        self.assertTrue(self.state.cleared)
+        self.assertFalse(self.state.cleared)
+        self.assertEqual(self.state.current, submission.ChallengeSubmission.awaiting_submission.state)
         self.assertTrue(any("در حال بررسی" in answer for answer in message.answers))
 
     async def test_rejected_verification_records_failure_and_keeps_submission_state(self):
