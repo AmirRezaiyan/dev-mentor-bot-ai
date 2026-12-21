@@ -38,6 +38,9 @@ class FakeState:
     async def set_state(self, value):
         self.current = value.state
 
+    async def update_data(self, **values):
+        self.data.update(values)
+
 
 class FakeCallback:
     def __init__(self, user_id=1, message=None):
