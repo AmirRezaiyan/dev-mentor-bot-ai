@@ -147,7 +147,7 @@ async def reject_non_text_github_input(message: Message):
 
 
 @router.message(lambda m: bool(m.text) and GITHUB_RE.search(m.text))
-async def catch_github_url(message: Message):
+async def catch_github_url(message: Message, state: FSMContext | None = None):
     repo_url = _extract_repo_url(message.text or "")
     if not repo_url:
         return
@@ -155,7 +155,11 @@ async def catch_github_url(message: Message):
     if user_id is None:
         await message.answer("برای تحلیل مخزن، کمی صبر کن و سپس از یک حساب کاربری معتبر درخواست بده.")
         return
-    await _explain_repository(message, user_id, repo_url)
+    cleanup_result = await clear_active_submission_state(state, user_id)
+    if cleanup_result is False:
+        await message.answer("نتوانستم رزرو ارسال قبلی را آزاد کنم؛ وضعیت فعلی حفظ شد. کمی بعد دوباره تلاش کن.")
+        return
+    await _explain_repository(message, user_id, repo_url, state)
 
 
 @router.callback_query(F.data == "github:retry")

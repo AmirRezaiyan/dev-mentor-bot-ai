@@ -115,6 +115,27 @@ class GitHubExplainHandlerTests(unittest.IsolatedAsyncioTestCase):
         await github_explain.catch_github_url(message)
         self.assertTrue(any("خطا" in answer for answer in message.answers))
 
+    async def test_free_text_repository_failure_keeps_retry_context(self):
+        self.service.side_effect = RuntimeError("service unavailable")
+        message = FakeMessage(user_id=8, text="Please review https://github.com/acme/widget")
+        state = FakeState({})
+
+        await github_explain.catch_github_url(message, state)
+
+        self.assertEqual(state.current, GitHubExplanation.awaiting_url.state)
+        self.assertEqual(state.data["repo_url"], "https://github.com/acme/widget")
+        self.assertTrue(any("خطا" in answer for answer in message.answers))
+
+        retry_message = FakeMessage(user_id=8)
+        callback = FakeCallback(user_id=8, message=retry_message)
+        self.service.side_effect = None
+        self.service.return_value = "retried summary"
+        with patch.object(github_explain, "_allow_explain_request", return_value=True):
+            await github_explain.retry_github_explanation(callback, state)
+
+        self.service.assert_awaited_with("https://github.com/acme/widget", telegram_id=8)
+        self.assertIsNone(state.current)
+
     async def test_retry_callback_acknowledges_and_reuses_saved_url(self):
         message = FakeMessage()
         callback = FakeCallback(message=message)
