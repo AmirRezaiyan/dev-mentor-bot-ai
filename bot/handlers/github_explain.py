@@ -1,5 +1,6 @@
 import logging
 import re
+from uuid import uuid4
 
 from aiogram import F, Router
 from aiogram.filters import Command, StateFilter
@@ -55,22 +56,49 @@ async def _finish_explanation(message: Message, status, text: str, markup=None, 
         kwargs["parse_mode"] = "HTML"
     if status:
         try:
-            await status.edit_text(text, **kwargs)
-            return
+            return await status.edit_text(text, **kwargs)
         except Exception:
             logger.exception("Could not update GitHub explanation status")
-    await message.answer(text, **kwargs)
+    return await message.answer(text, **kwargs)
+
+
+async def _github_request_is_current(state: FSMContext | None, request_id: str) -> bool:
+    if state is None or await state.get_state() != GitHubExplanation.awaiting_url.state:
+        return False
+    data = await state.get_data()
+    return data.get("github_request_id") == request_id
+
+
+async def _clear_github_request_if_current(state: FSMContext | None, request_id: str) -> bool:
+    if not await _github_request_is_current(state, request_id):
+        return False
+    await state.clear()
+    return True
+
+
+async def _store_github_retry_message(state: FSMContext | None, request_id: str, response_message) -> None:
+    message_id = getattr(response_message, "message_id", None)
+    if message_id is None or not await _github_request_is_current(state, request_id):
+        return
+    await state.update_data(retry_message_id=message_id)
 
 
 async def _explain_repository(message: Message, user_id: int, repo_url: str, state: FSMContext | None = None):
     if not _allow_explain_request(user_id):
         await message.answer("برای حفظ دسترسی منصفانه، کمی صبر کن و دوباره درخواست بده.", reply_markup=main_menu_keyboard())
         return
+    request_id = uuid4().hex
+    state_ready = state is None
     if state:
         try:
             await state.clear()
             await state.set_state(GitHubExplanation.awaiting_url)
-            await state.update_data(repo_url=repo_url)
+            await state.update_data(
+                repo_url=repo_url,
+                github_request_id=request_id,
+                retry_message_id=None,
+            )
+            state_ready = True
         except Exception:
             logger.exception("Could not save GitHub retry context user_id=%s", user_id)
     try:
@@ -78,12 +106,12 @@ async def _explain_repository(message: Message, user_id: int, repo_url: str, sta
     except Exception:
         logger.exception("Could not send GitHub progress user_id=%s", user_id)
         status = None
+    await _store_github_retry_message(state, request_id, status)
     try:
         result = await explain_github_repo(repo_url, telegram_id=user_id)
         if not isinstance(result, str) or not result.strip() or result.startswith("مخزن عمومی در دسترس نیست"):
             raise RuntimeError("repository analysis returned no usable result")
-        if state:
-            await state.clear()
+        await _clear_github_request_if_current(state, request_id)
         await _finish_explanation(
             message,
             status,
@@ -92,12 +120,13 @@ async def _explain_repository(message: Message, user_id: int, repo_url: str, sta
         )
     except Exception:
         logger.exception("Could not explain repository for user_id=%s", user_id)
-        await _finish_explanation(
+        response = await _finish_explanation(
             message,
             status,
             "تحلیل مخزن با خطایی روبه‌رو شد. لینک را بررسی کن یا بعداً دوباره تلاش کن.",
-            retry_keyboard("github:retry"),
+            retry_keyboard("github:retry") if state_ready and state is not None else main_menu_keyboard(),
         )
+        await _store_github_retry_message(state, request_id, response)
 
 
 @router.message(Command("explain_github"))
@@ -189,8 +218,19 @@ async def retry_github_explanation(query: CallbackQuery, state: FSMContext):
     if await state.get_state() != GitHubExplanation.awaiting_url.state:
         await query.answer("این درخواست منقضی شده است؛ وضعیت فعلی تغییر نکرد.", show_alert=True)
         return
-    await query.answer("در حال تلاش دوباره…")
     data = await state.get_data()
+    request_id = data.get("github_request_id")
+    expected_message_id = data.get("retry_message_id")
+    if (
+        not request_id
+        or (
+            expected_message_id is not None
+            and getattr(query.message, "message_id", None) != expected_message_id
+        )
+    ):
+        await query.answer("این دکمه متعلق به درخواست قبلی است.", show_alert=True)
+        return
+    await query.answer("در حال تلاش دوباره…")
     repo_url = data.get("repo_url")
     user_id = getattr(getattr(query, "from_user", None), "id", None)
     if not repo_url or user_id is None or query.message is None:

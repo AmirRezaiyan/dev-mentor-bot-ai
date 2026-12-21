@@ -9,13 +9,15 @@ from bot.states import GitHubExplanation, Onboarding
 
 
 class FakeMessage:
-    def __init__(self, user_id=1, text=""):
+    def __init__(self, user_id=1, text="", message_id=501):
         self.from_user = SimpleNamespace(id=user_id) if user_id is not None else None
         self.text = text
+        self.message_id = message_id
         self.answers = []
 
     async def answer(self, text, **kwargs):
         self.answers.append(text)
+        return self
 
 
 class FakeState:
@@ -40,6 +42,7 @@ class FakeState:
 
     async def update_data(self, **values):
         self.data.update(values)
+        return dict(self.data)
 
 
 class FakeCallback:
@@ -145,7 +148,11 @@ class GitHubExplainHandlerTests(unittest.IsolatedAsyncioTestCase):
         retry = patch.object(github_explain, "_explain_repository", AsyncMock())
         retry_mock = retry.start()
         self.addCleanup(retry.stop)
-        state = FakeState({"repo_url": "https://github.com/acme/widget"})
+        state = FakeState({
+            "repo_url": "https://github.com/acme/widget",
+            "github_request_id": "request-1",
+            "retry_message_id": message.message_id,
+        })
 
         await github_explain.retry_github_explanation(callback, state)
 
@@ -156,7 +163,7 @@ class GitHubExplainHandlerTests(unittest.IsolatedAsyncioTestCase):
         message = FakeMessage()
         callback = FakeCallback(message=message)
         state = FakeState(
-            {"repo_url": "https://github.com/acme/widget"},
+            {"repo_url": "https://github.com/acme/widget", "github_request_id": "request-1"},
             current=Onboarding.language.state,
         )
 
@@ -189,6 +196,44 @@ class GitHubExplainHandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(state.cleared)
         self.assertIsNone(state.current)
         self.assertIn("منوی اصلی", message.answers[-1])
+
+    async def test_old_analysis_completion_cannot_clear_a_new_fsm_flow(self):
+        message = FakeMessage(user_id=8)
+        state = FakeState({})
+
+        async def switch_to_onboarding(*args, **kwargs):
+            state.current = Onboarding.language.state
+            state.data = {"language_candidate": "Ballerina"}
+            return "old request result"
+
+        with patch.object(
+            github_explain,
+            "explain_github_repo",
+            new=AsyncMock(side_effect=switch_to_onboarding),
+        ), patch.object(github_explain, "_allow_explain_request", return_value=True):
+            await github_explain._explain_repository(
+                message,
+                8,
+                "https://github.com/acme/widget",
+                state,
+            )
+
+        self.assertEqual(state.current, Onboarding.language.state)
+        self.assertEqual(state.data["language_candidate"], "Ballerina")
+
+    async def test_old_retry_button_cannot_retry_a_new_github_request(self):
+        message = FakeMessage(message_id=100)
+        callback = FakeCallback(message=message)
+        state = FakeState({
+            "repo_url": "https://github.com/acme/new",
+            "github_request_id": "new-request",
+            "retry_message_id": 200,
+        })
+
+        await github_explain.retry_github_explanation(callback, state)
+
+        self.service.assert_not_awaited()
+        self.assertIn("درخواست قبلی", callback.answers[-1])
 
     async def test_github_rate_limit_uses_requesting_user_not_bot_message(self):
         message = FakeMessage(user_id=999, text="status message")
