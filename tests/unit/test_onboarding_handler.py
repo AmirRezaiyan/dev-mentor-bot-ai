@@ -76,11 +76,11 @@ class OnboardingHandlerTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_old_language_confirmation_button_cannot_confirm_a_new_candidate(self):
         state = FakeState(Onboarding.language_custom.state)
-        current_message = FakeMessage("Kotlin", message_id=202)
+        current_message = FakeMessage("Ballerina", message_id=202)
         with patch.object(onboarding, "update_user_field", AsyncMock()) as save:
             await onboarding.custom_language_handler(current_message, state)
             self.assertEqual(state.value, Onboarding.language_confirm.state)
-            self.assertEqual(state.data["language_candidate"], "Kotlin")
+            self.assertEqual(state.data["language_candidate"], "Ballerina")
             self.assertEqual(state.data["language_confirmation_message_id"], 202)
 
             old_message = FakeMessage(message_id=101)
