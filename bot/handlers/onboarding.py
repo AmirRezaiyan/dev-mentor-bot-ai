@@ -91,6 +91,12 @@ async def _send_step(message: Message, step: str, *, custom: bool = False, clari
     )
 
 
+async def _remember_language_confirmation_message(state: FSMContext, response_message):
+    message_id = getattr(response_message, "message_id", None)
+    if message_id is not None:
+        await state.update_data(language_confirmation_message_id=message_id)
+
+
 def _normalize_choice(value: str) -> str:
     return " ".join(value.replace("‌", " ").casefold().split())
 
@@ -153,11 +159,13 @@ async def keep_onboarding_step(message: Message, state: FSMContext):
     step = "language_confirm" if current == Onboarding.language_confirm.state else "language" if current in {Onboarding.language.state, Onboarding.language_custom.state} else "experience" if current == Onboarding.experience.state else "goal"
     data = await state.get_data()
     clarification = data.get("goal_clarification_kind") if step == "goal" else False
-    await message.answer(
+    response_message = await message.answer(
         "برای تکمیل پروفایل، ابتدا همین گام را انجام بده یا «لغو عملیات» را انتخاب کن.",
         parse_mode="HTML",
         reply_markup=_keyboard_for_step(step, clarification=clarification),
     )
+    if step == "language_confirm":
+        await _remember_language_confirmation_message(state, response_message)
 
 
 @router.message(StateFilter(Onboarding.language), F.text == OTHER_LANGUAGE_BUTTON)
@@ -212,18 +220,17 @@ async def custom_language_handler(message: Message, state: FSMContext):
         parse_mode="HTML",
         reply_markup=language_confirmation_keyboard(),
     )
-    confirmation_message_id = getattr(confirmation_message, "message_id", None)
-    if confirmation_message_id is not None:
-        await state.update_data(language_confirmation_message_id=confirmation_message_id)
+    await _remember_language_confirmation_message(state, confirmation_message)
 
 
 @router.message(StateFilter(Onboarding.language_confirm))
-async def reject_unconfirmed_language_text(message: Message):
-    await message.answer(
+async def reject_unconfirmed_language_text(message: Message, state: FSMContext):
+    response_message = await message.answer(
         "برای ذخیرهٔ این نام، از دکمهٔ تأیید یا بازگشت استفاده کن.",
         parse_mode="HTML",
         reply_markup=language_confirmation_keyboard(),
     )
+    await _remember_language_confirmation_message(state, response_message)
 
 
 @router.callback_query(F.data.in_({"onboarding:language:confirm", "onboarding:language:back"}))
@@ -267,9 +274,7 @@ async def confirm_custom_language_callback(query: CallbackQuery, state: FSMConte
             parse_mode="HTML",
             reply_markup=language_confirmation_keyboard(),
         )
-        retry_message_id = getattr(retry_message, "message_id", None)
-        if retry_message_id is not None:
-            await state.update_data(language_confirmation_message_id=retry_message_id)
+        await _remember_language_confirmation_message(state, retry_message)
         return
     await state.set_data({})
     await state.set_state(Onboarding.experience)
@@ -458,8 +463,10 @@ async def reject_non_text_onboarding_input(message: Message, state: FSMContext):
     step = "language_confirm" if current == Onboarding.language_confirm.state else "language_custom" if current == Onboarding.language_custom.state else "language" if current == Onboarding.language.state else "experience" if current == Onboarding.experience.state else "goal"
     data = await state.get_data()
     clarification = data.get("goal_clarification_kind") if step == "goal" else False
-    await message.answer(
+    response_message = await message.answer(
         "برای این مرحله لطفاً از دکمه‌ها استفاده کن یا پاسخ متنی بفرست.",
         parse_mode="HTML",
         reply_markup=_keyboard_for_step(step, clarification=clarification),
     )
+    if step == "language_confirm":
+        await _remember_language_confirmation_message(state, response_message)

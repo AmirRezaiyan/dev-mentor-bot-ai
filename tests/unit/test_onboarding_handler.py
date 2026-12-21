@@ -92,6 +92,27 @@ class OnboardingHandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(state.data["language_candidate"], "Kotlin")
         self.assertTrue(stale_query.answers[-1][1].get("show_alert"))
 
+
+    async def test_repeated_confirmation_prompt_updates_the_valid_message_id(self):
+        state = FakeState(Onboarding.language_confirm.state)
+        state.data = {
+            "language_candidate": "Kotlin",
+            "language_confirmation_message_id": 100,
+        }
+        replacement_message = FakeMessage("unrelated text", message_id=303)
+
+        await onboarding.reject_unconfirmed_language_text(replacement_message, state)
+
+        self.assertEqual(state.data["language_confirmation_message_id"], 303)
+        with patch.object(onboarding, "update_user_field", AsyncMock()) as save:
+            stale_query = FakeCallback(
+                "onboarding:language:confirm",
+                FakeMessage(message_id=100),
+            )
+            await onboarding.confirm_custom_language_callback(stale_query, state)
+        save.assert_not_awaited()
+        self.assertTrue(stale_query.answers[-1][1].get("show_alert"))
+
     async def test_language_aliases_are_normalized_before_saving(self):
         for alias, expected in (("js", "JavaScript"), ("TS", "TypeScript"), ("py", "Python"), ("golang", "Go"), ("c++", "C++"), ("C#", "C#"), ("pYtHoN", "Python")):
             with self.subTest(alias=alias):
