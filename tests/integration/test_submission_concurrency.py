@@ -37,14 +37,21 @@ def run_and_close_thread_connections(function, *args):
 class FakeState:
     def __init__(self):
         self.cleared = False
+        self.current = submission.ChallengeSubmission.awaiting_submission.state
+        self.data = {"challenge_key": "race-key"}
+
+    async def get_state(self):
+        return self.current
 
     async def get_data(self):
-        return {"challenge_key": "race-key"}
+        return dict(self.data)
 
     async def update_data(self, **kwargs):
-        return None
+        self.data.update(kwargs)
 
     async def clear(self):
+        self.current = None
+        self.data.clear()
         self.cleared = True
 
 

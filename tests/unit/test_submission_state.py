@@ -81,10 +81,6 @@ class SubmissionStateCleanupTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(await clear_active_submission_state(None, 123))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 
 class SubmissionSessionIsolationTests(unittest.IsolatedAsyncioTestCase):
     async def test_old_submission_handler_cannot_clear_a_new_session(self):
@@ -113,3 +109,7 @@ class SubmissionSessionIsolationTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertTrue(cleared)
         self.assertTrue(state.cleared)
+
+
+if __name__ == "__main__":
+    unittest.main()
