@@ -162,6 +162,7 @@ async def keep_onboarding_step(message: Message, state: FSMContext):
 
 @router.message(StateFilter(Onboarding.language), F.text == OTHER_LANGUAGE_BUTTON)
 async def request_custom_language(message: Message, state: FSMContext):
+    await state.update_data(language_candidate=None, language_confirmation_message_id=None)
     await state.set_state(Onboarding.language_custom)
     await _send_step(message, "language_custom", custom=True)
 
@@ -206,11 +207,14 @@ async def custom_language_handler(message: Message, state: FSMContext):
         return
     await state.update_data(language_candidate=language)
     await state.set_state(Onboarding.language_confirm)
-    await message.answer(
+    confirmation_message = await message.answer(
         format_language_confirmation(language),
         parse_mode="HTML",
         reply_markup=language_confirmation_keyboard(),
     )
+    confirmation_message_id = getattr(confirmation_message, "message_id", None)
+    if confirmation_message_id is not None:
+        await state.update_data(language_confirmation_message_id=confirmation_message_id)
 
 
 @router.message(StateFilter(Onboarding.language_confirm))
@@ -230,9 +234,17 @@ async def confirm_custom_language_callback(query: CallbackQuery, state: FSMConte
     if await state.get_state() != Onboarding.language_confirm.state:
         await query.answer("این گزینه منقضی شده است. مرحلهٔ فعلی را ادامه بده.", show_alert=True)
         return
+    data = await state.get_data()
+    expected_message_id = data.get("language_confirmation_message_id")
+    if expected_message_id is not None and query.message.message_id != expected_message_id:
+        await query.answer("این تأیید متعلق به نام زبان قبلی است.", show_alert=True)
+        return
     await query.answer()
     if query.data == "onboarding:language:back":
-        await state.update_data(language_candidate=None)
+        await state.update_data(
+            language_candidate=None,
+            language_confirmation_message_id=None,
+        )
         await state.set_state(Onboarding.language_custom)
         await _send_step(query.message, "language_custom", custom=True)
         return
@@ -250,11 +262,14 @@ async def confirm_custom_language_callback(query: CallbackQuery, state: FSMConte
         await update_user_field(user_id, "primary_language", candidate)
     except Exception:
         logger.exception("Could not save confirmed custom language user_id=%s", user_id)
-        await query.message.answer(
+        retry_message = await query.message.answer(
             "<b>ذخیره انجام نشد.</b> دوباره تأیید کن تا تلاش کنم.",
             parse_mode="HTML",
             reply_markup=language_confirmation_keyboard(),
         )
+        retry_message_id = getattr(retry_message, "message_id", None)
+        if retry_message_id is not None:
+            await state.update_data(language_confirmation_message_id=retry_message_id)
         return
     await state.set_data({})
     await state.set_state(Onboarding.experience)

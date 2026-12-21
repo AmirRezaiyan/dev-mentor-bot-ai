@@ -38,13 +38,15 @@ class FakeState:
 
 
 class FakeMessage:
-    def __init__(self, text=None):
+    def __init__(self, text=None, message_id=100):
         self.text = text
+        self.message_id = message_id
         self.from_user = SimpleNamespace(id=42)
         self.answers = []
 
     async def answer(self, text, **kwargs):
         self.answers.append((text, kwargs))
+        return SimpleNamespace(message_id=self.message_id)
 
 
 class FakeCallback:
@@ -71,6 +73,24 @@ class OnboardingHandlerTests(unittest.IsolatedAsyncioTestCase):
         save_mock.assert_not_awaited()
         self.assertEqual(state.value, Onboarding.language.state)
         self.assertIn("1 تا 100", message.answers[-1][0])
+
+    async def test_old_language_confirmation_button_cannot_confirm_a_new_candidate(self):
+        state = FakeState(Onboarding.language_custom.state)
+        current_message = FakeMessage("Kotlin", message_id=202)
+        with patch.object(onboarding, "update_user_field", AsyncMock()) as save:
+            await onboarding.custom_language_handler(current_message, state)
+            self.assertEqual(state.value, Onboarding.language_confirm.state)
+            self.assertEqual(state.data["language_candidate"], "Kotlin")
+            self.assertEqual(state.data["language_confirmation_message_id"], 202)
+
+            old_message = FakeMessage(message_id=101)
+            stale_query = FakeCallback("onboarding:language:confirm", old_message)
+            await onboarding.confirm_custom_language_callback(stale_query, state)
+
+        save.assert_not_awaited()
+        self.assertEqual(state.value, Onboarding.language_confirm.state)
+        self.assertEqual(state.data["language_candidate"], "Kotlin")
+        self.assertTrue(stale_query.answers[-1][1].get("show_alert"))
 
     async def test_language_aliases_are_normalized_before_saving(self):
         for alias, expected in (("js", "JavaScript"), ("TS", "TypeScript"), ("py", "Python"), ("golang", "Go"), ("c++", "C++"), ("C#", "C#"), ("pYtHoN", "Python")):
