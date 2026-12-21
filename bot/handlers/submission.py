@@ -52,21 +52,26 @@ async def _read_document_text(message: Message) -> str | None:
         logger.exception("Failed to download/read document: %s", exc)
         return None
 
-async def _cancel_submission(message: Message, state: FSMContext):
+async def _cancel_submission(message: Message, state: FSMContext) -> bool:
     telegram_user_id = getattr(getattr(message, "from_user", None), "id", None)
-    await clear_active_submission_state(state, telegram_user_id)
+    cleared = await clear_active_submission_state(state, telegram_user_id)
+    return cleared is not False
 
 
 @router.message(StateFilter(ChallengeSubmission.awaiting_submission), Command("cancel"))
 @router.message(StateFilter(ChallengeSubmission.awaiting_submission), F.text == CANCEL_BUTTON)
 async def cancel_submission(message: Message, state: FSMContext):
-    await _cancel_submission(message, state)
+    if not await _cancel_submission(message, state):
+        await message.answer("لغو انجام نشد؛ رزرو ارسال هنوز آزاد نشده است. کمی بعد دوباره تلاش کن.")
+        return
     await message.answer("ارسال راه‌حل لغو شد.", reply_markup=main_menu_keyboard())
 
 
 @router.message(StateFilter(ChallengeSubmission.awaiting_submission), Command("menu", "help"))
 async def leave_submission_for_menu(message: Message, state: FSMContext):
-    await _cancel_submission(message, state)
+    if not await _cancel_submission(message, state):
+        await message.answer("هنوز نتوانستم رزرو ارسال را آزاد کنم؛ برای جلوگیری از ثبت ناقص، وضعیت فعلی حفظ شد. کمی بعد دوباره تلاش کن.")
+        return
     await message.answer("ارسال راه‌حل لغو شد. اگر بعداً خواستی ادامه بدهی، /challenge_done را بزن.", reply_markup=main_menu_keyboard())
 
 

@@ -13,30 +13,37 @@ from bot.states import ChallengeSubmission
 logger = logging.getLogger(__name__)
 
 
-async def clear_active_submission_state(state, telegram_user_id: int | None) -> bool:
+async def clear_active_submission_state(state, telegram_user_id: int | None) -> bool | None:
     """Release a pending submission claim before replacing its FSM state.
 
-    Returns False without touching unrelated FSM flows. The original submission
-    date is kept in FSM data so a command around local midnight releases the
-    correct day's claim.
+    Returns None for unrelated FSM flows, True after cleanup, or False when
+    cleanup could not safely release a live claim. Callers must not replace
+    the state when False is returned.
     """
+    if state is None:
+        return None
     if await state.get_state() != ChallengeSubmission.awaiting_submission.state:
-        return False
+        return None
 
     data = await state.get_data()
     claim_token = data.get("claim_token")
     raw_submission_date = data.get("submission_date")
-    try:
-        submission_date = (
-            date.fromisoformat(raw_submission_date)
-            if isinstance(raw_submission_date, str)
-            else timezone.localdate()
-        )
-    except ValueError:
-        logger.warning("Invalid submission date in FSM data; using local date")
+    if raw_submission_date is None:
         submission_date = timezone.localdate()
+    elif isinstance(raw_submission_date, str):
+        try:
+            submission_date = date.fromisoformat(raw_submission_date)
+        except ValueError:
+            logger.error("Invalid submission date in FSM data; preserving submission state")
+            return False
+    else:
+        logger.error("Invalid submission date type in FSM data; preserving submission state")
+        return False
 
-    if claim_token and telegram_user_id is not None:
+    if claim_token:
+        if telegram_user_id is None:
+            logger.error("Cannot release pending submission claim without Telegram user id")
+            return False
         try:
             def _release():
                 user_id = (
@@ -57,9 +64,10 @@ async def clear_active_submission_state(state, telegram_user_id: int | None) -> 
                 )
         except Exception:
             logger.exception(
-                "Could not release pending submission claim for telegram_id=%s",
+                "Could not release pending submission claim for telegram_id=%s; preserving FSM state",
                 telegram_user_id,
             )
+            return False
 
     await state.clear()
     return True

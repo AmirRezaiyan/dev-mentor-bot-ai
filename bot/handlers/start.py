@@ -44,7 +44,10 @@ def get_or_create_user_safe(from_user):
 async def start_handler(message: Message, state: FSMContext):
     user_id = getattr(getattr(message, "from_user", None), "id", None)
     if user_id is not None:
-        await clear_active_submission_state(state, user_id)
+        cleanup_result = await clear_active_submission_state(state, user_id)
+        if cleanup_result is False:
+            await message.answer("نتوانستم رزرو ارسال قبلی را آزاد کنم؛ وضعیت فعلی حفظ شد. کمی بعد دوباره تلاش کن.")
+            return
     if user_id is None:
         await message.answer("شناسهٔ کاربری در دسترس نیست. لطفاً دوباره /start را بزن.")
         return
@@ -85,7 +88,10 @@ async def start_handler(message: Message, state: FSMContext):
 async def restart_onboarding(message: Message, state: FSMContext):
     user_id = getattr(getattr(message, "from_user", None), "id", None)
     if user_id is not None:
-        await clear_active_submission_state(state, user_id)
+        cleanup_result = await clear_active_submission_state(state, user_id)
+        if cleanup_result is False:
+            await message.answer("نتوانستم رزرو ارسال قبلی را آزاد کنم؛ وضعیت فعلی حفظ شد. کمی بعد دوباره تلاش کن.")
+            return
     if user_id is None:
         await message.answer("شناسهٔ کاربری در دسترس نیست. لطفاً دوباره تلاش کن.")
         return

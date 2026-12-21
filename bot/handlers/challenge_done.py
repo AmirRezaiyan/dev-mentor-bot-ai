@@ -56,7 +56,10 @@ async def _begin_submission(message: Message, user_id: int, state: FSMContext):
         return
 
     try:
-        await clear_active_submission_state(state, user_id)
+        cleanup_result = await clear_active_submission_state(state, user_id)
+        if cleanup_result is False:
+            await message.answer("ارسال قبلی هنوز رزرو فعال دارد و نتوانستم آن را آزاد کنم. کمی بعد دوباره تلاش کن یا /cancel را بزن.")
+            return
         await state.set_state(ChallengeSubmission.awaiting_submission)
         await state.update_data(challenge_key=dc.challenge_key)
     except Exception:

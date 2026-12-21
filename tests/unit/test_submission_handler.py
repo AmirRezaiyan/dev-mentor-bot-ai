@@ -17,7 +17,11 @@ from bot.handlers import submission
 class FakeState:
     def __init__(self):
         self.cleared = False
+        self.current = submission.ChallengeSubmission.awaiting_submission.state
         self.data = {"challenge_key": "today-key"}
+
+    async def get_state(self):
+        return self.current
 
     async def get_data(self):
         return self.data

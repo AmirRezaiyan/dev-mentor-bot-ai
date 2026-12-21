@@ -134,7 +134,10 @@ async def _begin_setup(
     known = await _get_known_skill_keys(user.pk)
     allowed = {node.skill_key for node in template.nodes}
     selected = known & allowed
-    await clear_active_submission_state(state, user.telegram_id)
+    cleanup_result = await clear_active_submission_state(state, user.telegram_id)
+    if cleanup_result is False:
+        await _reply(message, "نتوانستم رزرو ارسال قبلی را آزاد کنم؛ وضعیت فعلی حفظ شد. کمی بعد دوباره تلاش کن.")
+        return
     await state.clear()
     await state.set_state(RoadmapSetup.confirming_known_skills)
     await state.update_data(
