@@ -8,11 +8,13 @@ from django.utils import timezone
 
 from bot.models import BotUser, DailyChallenge
 from bot.services.challenge_service import DailyChallengeUnavailable, generate_and_get_daily_challenge
+from bot.services.challenge_hint_service import get_progressive_hint
 from bot.ui.keyboards import (
     DAILY_CHALLENGE_BUTTON,
     main_menu_keyboard,
     retry_keyboard,
     challenge_keyboard,
+    hint_stage_keyboard,
 )
 from bot.ui.messages import format_challenge, format_result
 
@@ -110,27 +112,24 @@ async def retry_daily_challenge(query: CallbackQuery):
     await _present_daily_challenge(query.message, user_id)
 
 
-@router.callback_query(F.data == "challenge:hint")
+@router.callback_query((F.data == "challenge:hint") | F.data.startswith("challenge:hint:"))
 async def daily_challenge_hint(query: CallbackQuery):
-    await query.answer()
     user_id = getattr(getattr(query, "from_user", None), "id", None)
     if user_id is None or query.message is None:
+        await query.answer("شناسهٔ کاربری در دسترس نیست.", show_alert=True)
         return
+    raw_data = getattr(query, "data", "challenge:hint:1") or "challenge:hint:1"
     try:
-        challenge = await sync_to_async(
-            lambda: DailyChallenge.objects.filter(
-                user__telegram_id=user_id,
-                date=timezone.localdate(),
-            ).first()
-        )()
-    except Exception:
-        logger.exception("Could not load challenge hint for user_id=%s", user_id)
-        await query.message.answer("راهنما فعلاً در دسترس نیست. کمی بعد دوباره تلاش کن.")
-        return
-    if not challenge or not challenge.hint:
-        await query.message.answer("برای چالش امروز راهنمایی ثبت نشده است.")
+        level = 1 if raw_data == "challenge:hint" else int(raw_data.rsplit(":", 1)[1])
+    except (TypeError, ValueError):
+        level = 0
+    await query.answer()
+    result = await get_progressive_hint(user_id, level)
+    if result.get("error"):
+        await query.message.answer(result["error"])
         return
     await query.message.answer(
-        format_result("💡 راهنمای چالش", challenge.hint),
+        format_result(f"💡 راهنمایی {level} از ۳", result["hint"]),
         parse_mode="HTML",
+        reply_markup=hint_stage_keyboard(level),
     )

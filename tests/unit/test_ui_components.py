@@ -154,7 +154,7 @@ class UIComponentTests(unittest.TestCase):
             for button in row
         }
 
-        self.assertIn("challenge:hint", callbacks)
+        self.assertIn("challenge:hint:1", callbacks)
         self.assertIn("nav:submit", callbacks)
         self.assertIn("challenge:retry", retry_callbacks)
 

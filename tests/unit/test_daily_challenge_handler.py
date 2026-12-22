@@ -26,9 +26,10 @@ class FakeMessage:
 
 
 class FakeCallback:
-    def __init__(self, user_id=73, message=None):
+    def __init__(self, user_id=73, message=None, data="challenge:hint:1"):
         self.from_user = SimpleNamespace(id=user_id) if user_id is not None else None
         self.message = message
+        self.data = data
         self.answers = []
 
     async def answer(self, text=None, **kwargs):
@@ -94,23 +95,34 @@ class DailyChallengeHandlerTests(unittest.IsolatedAsyncioTestCase):
         ]
         self.assertIn("challenge:retry", callbacks)
 
-    async def test_hint_callback_acknowledges_and_sends_hint(self):
-        challenge = SimpleNamespace(hint="Use a set.")
-        query_set = Mock()
-        query_set.first.return_value = challenge
-        lookup = patch.object(daily_challenge.DailyChallenge.objects, "filter", return_value=query_set)
-        lookup.start()
-        self.addCleanup(lookup.stop)
-        adapter = patch.object(daily_challenge, "sync_to_async", self._sync_to_async)
-        adapter.start()
-        self.addCleanup(adapter.stop)
+    async def test_hint_callback_sends_first_hint_and_offers_next_level(self):
+        patcher = patch.object(
+            daily_challenge, "get_progressive_hint",
+            AsyncMock(return_value={"hint": "Use a set.", "level": 1, "source": "stored"}),
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
         message = FakeMessage()
-        callback = FakeCallback(message=message)
+        callback = FakeCallback(message=message, data="challenge:hint:1")
 
         await daily_challenge.daily_challenge_hint(callback)
 
         self.assertEqual(callback.answers, [(None, {})])
         self.assertIn("Use a set", message.answers[0][0])
+        callbacks = [button.callback_data for row in message.answers[0][1]["reply_markup"].inline_keyboard for button in row]
+        self.assertIn("challenge:hint:2", callbacks)
+
+    async def test_hint_callback_does_not_fall_back_around_rate_limit(self):
+        patcher = patch.object(
+            daily_challenge, "get_progressive_hint",
+            AsyncMock(return_value={"error": "AI limit reached"}),
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        message = FakeMessage()
+        callback = FakeCallback(message=message, data="challenge:hint:2")
+        await daily_challenge.daily_challenge_hint(callback)
+        self.assertIn("AI limit reached", message.answers[0][0])
 
     async def test_retry_callback_acknowledges_and_repeats_challenge_request(self):
         message = FakeMessage()

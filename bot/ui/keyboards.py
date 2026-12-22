@@ -140,7 +140,7 @@ def challenge_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [
-                InlineKeyboardButton(text="💡 نمایش راهنما", callback_data="challenge:hint"),
+                InlineKeyboardButton(text="💡 راهنمایی ۱ از ۳", callback_data="challenge:hint:1"),
                 InlineKeyboardButton(text="📨 ارسال راه‌حل", callback_data="nav:submit"),
             ],
             [
@@ -231,5 +231,22 @@ def roadmap_update_confirmation_keyboard(roadmap_id: int) -> InlineKeyboardMarku
         inline_keyboard=[
             [InlineKeyboardButton(text="بله، مهارت‌ها را مرور می‌کنم", callback_data=f"roadmap:confirm_update:{roadmap_id}")],
             [InlineKeyboardButton(text="انصراف", callback_data=f"roadmap:overview:{roadmap_id}")],
+        ]
+    )
+
+ 
+def hint_stage_keyboard(level: int) -> InlineKeyboardMarkup:
+    if level == 1:
+        label, callback = "راهنمایی دقیق‌تر (۲ از ۳)", "challenge:hint:2"
+    elif level == 2:
+        label, callback = "راهنمایی نهایی (۳ از ۳)", "challenge:hint:3"
+    else:
+        return InlineKeyboardMarkup(
+            inline_keyboard=[[InlineKeyboardButton(text="🏠 منوی اصلی", callback_data="nav:menu")]]
+        )
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text=label, callback_data=callback)],
+            [InlineKeyboardButton(text="🏠 منوی اصلی", callback_data="nav:menu")],
         ]
     )
