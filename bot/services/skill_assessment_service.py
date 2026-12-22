@@ -15,6 +15,49 @@ def _session_payload(run: SkillAssessmentRun) -> dict | None:
     return {"session_key": run.session_key.hex, "question": public_question(run.current_question)}
 
 
+def _compare_and_set_run(
+    run: SkillAssessmentRun,
+    *,
+    expected_question: int,
+    answers: dict,
+    next_question: int,
+    status: str = "active",
+    result_summary: dict | None = None,
+    completed_at=None,
+) -> int:
+    """Apply one answer only if no competing callback has advanced this run."""
+    now = completed_at or timezone.now()
+    updates = {
+        "answers": answers,
+        "current_question": next_question,
+        "updated_at": now,
+    }
+    if status != "active":
+        updates.update({
+            "status": status,
+            "result_summary": result_summary or {},
+            "completed_at": completed_at,
+        })
+    return SkillAssessmentRun.objects.filter(
+        pk=run.pk,
+        status="active",
+        current_question=expected_question,
+    ).update(**updates)
+
+
+def _answer_conflict_result(run_id: int) -> dict:
+    latest = SkillAssessmentRun.objects.filter(pk=run_id).first()
+    if latest is None:
+        return {"status": "not_found"}
+    if latest.status == "completed":
+        return {"status": "already_completed", "summary": latest.result_summary}
+    if latest.status != "active":
+        return {"status": "cancelled", "summary": latest.result_summary}
+    if not 0 <= latest.current_question < len(QUESTIONS):
+        return {"status": "invalid_state"}
+    return {"status": "stale", "question": public_question(latest.current_question)}
+
+
 def start_skill_assessment_sync(telegram_id: int) -> dict | None:
     try:
         with transaction.atomic():
@@ -72,9 +115,14 @@ def answer_skill_assessment_sync(
         answers[str(run.current_question)] = answer
         next_index = run.current_question + 1
         if next_index < len(QUESTIONS):
-            run.answers = answers
-            run.current_question = next_index
-            run.save(update_fields=("answers", "current_question", "updated_at"))
+            updated = _compare_and_set_run(
+                run,
+                expected_question=question_index,
+                answers=answers,
+                next_question=next_index,
+            )
+            if not updated:
+                return _answer_conflict_result(run.pk)
             return {"status": "next", "question": public_question(next_index)}
 
         observations = []
@@ -102,6 +150,27 @@ def answer_skill_assessment_sync(
                 "explanation": question["explanation"],
             })
 
+        completed_at = timezone.now()
+        summary = {
+            "correct": correct_count,
+            "total": len(QUESTIONS),
+            "skills": skills_summary,
+            "completed_at": completed_at.isoformat(),
+        }
+        updated = _compare_and_set_run(
+            run,
+            expected_question=question_index,
+            answers=answers,
+            next_question=len(QUESTIONS),
+            status="completed",
+            result_summary=summary,
+            completed_at=completed_at,
+        )
+        if not updated:
+            return _answer_conflict_result(run.pk)
+
+        # Keep the run transition and its skill observations in one transaction:
+        # a failure here rolls the completion update back and allows a safe retry.
         record_skill_assessments_sync(
             user_id=run.user_id,
             challenge_id=None,
@@ -109,18 +178,6 @@ def answer_skill_assessment_sync(
             source="assessment",
             assessment_run_id=run.pk,
         )
-        summary = {
-            "correct": correct_count,
-            "total": len(QUESTIONS),
-            "skills": skills_summary,
-            "completed_at": timezone.now().isoformat(),
-        }
-        run.answers = answers
-        run.current_question = len(QUESTIONS)
-        run.status = "completed"
-        run.result_summary = summary
-        run.completed_at = timezone.now()
-        run.save(update_fields=("answers", "current_question", "status", "result_summary", "completed_at", "updated_at"))
         return {"status": "completed", "summary": summary}
 
 

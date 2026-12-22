@@ -6,6 +6,7 @@ from tests import support
 from bot.models import BotUser, SkillAssessment, SkillAssessmentRun, UserSkillProgress
 from bot.skill_assessment_bank import QUESTIONS
 from bot.services.skill_assessment_service import (
+    _compare_and_set_run,
     answer_skill_assessment_sync,
     cancel_active_skill_assessment_sync,
     cancel_skill_assessment_sync,
@@ -118,6 +119,28 @@ class SkillAssessmentServiceTests(unittest.TestCase):
         self.assertEqual(cancel_active_skill_assessment_sync(self.user.telegram_id), 1)
         self.assertEqual(SkillAssessmentRun.objects.filter(user=self.user, status="active").count(), 0)
         self.assertEqual(SkillAssessmentRun.objects.filter(user=self.other, status="active").count(), 1)
+
+
+    def test_compare_and_set_does_not_overwrite_a_newer_answer(self):
+        session = start_skill_assessment_sync(self.user.telegram_id)
+        run = SkillAssessmentRun.objects.get(session_key=UUID(hex=session["session_key"]))
+        current_answers = {"0": QUESTIONS[0]["correct"]}
+        SkillAssessmentRun.objects.filter(pk=run.pk).update(
+            answers=current_answers,
+            current_question=1,
+        )
+
+        updated = _compare_and_set_run(
+            run,
+            expected_question=0,
+            answers={"0": "different-answer"},
+            next_question=1,
+        )
+
+        self.assertEqual(updated, 0)
+        run.refresh_from_db()
+        self.assertEqual(run.current_question, 1)
+        self.assertEqual(run.answers, current_answers)
 
 
 if __name__ == "__main__":
