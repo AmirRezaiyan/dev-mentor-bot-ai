@@ -312,13 +312,19 @@ def format_standalone_code_review(report: Mapping[str, Any]) -> str:
 
  
 
+def _persian_digits(value: Any) -> str:
+    return str(value).translate(str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹"))
+
+
 def format_skill_assessment_question(question: Mapping[str, Any]) -> str:
     prompt = escape_html(question.get("prompt") or "پرسش ارزیابی", 700)
     skill = escape_html(question.get("skill_name") or "مهارت", 100)
     index = question.get("index", 0)
     total = question.get("total", 6)
+    current_label = _persian_digits(int(index) + 1)
+    total_label = _persian_digits(int(total))
     return (
-        f"<b>پرسش {int(index) + 1} از {int(total)}</b>\n"
+        f"<b>پرسش {current_label} از {total_label}</b>\n"
         f"مهارت: {skill}\n\n{prompt}"
     )
 
@@ -339,7 +345,7 @@ def format_skill_assessment_result(summary: Mapping[str, Any]) -> str:
     details = "\n\n".join(rows) if rows else "جزئیات مهارت در دسترس نیست."
     return (
         "<b>✅ سنجش اولیه کامل شد</b>\n\n"
-        f"پاسخ درست: <b>{correct} از {total}</b>\n\n"
+        f"پاسخ درست: <b>{_persian_digits(correct)} از {_persian_digits(total)}</b>\n\n"
         f"{details}\n\n"
         "<i>این نتیجه تخمین اولیه بر اساس چند پرسش است، نه مدرک یا ارزیابی جامع. "
         "با ارسال کد و تمرین‌های بیشتر، تخمین مهارت‌ها دقیق‌تر می‌شود.</i>"
