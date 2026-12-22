@@ -470,7 +470,7 @@ class SubmissionHandlerTests(unittest.IsolatedAsyncioTestCase):
             async def write_submission(file, destination=None, **kwargs):
                 Path(destination).write_text("print('safe')", encoding="utf-8")
 
-            document = Document(file_id="file-id", file_unique_id="unique-id", file_name="../../escaped.txt")
+            document = Document(file_id="file-id", file_unique_id="unique-id", file_name="../../escaped.txt", file_size=20)
             bot = SimpleNamespace(download=write_submission)
             result = await submission._read_document_text(SimpleNamespace(document=document, bot=bot))
 

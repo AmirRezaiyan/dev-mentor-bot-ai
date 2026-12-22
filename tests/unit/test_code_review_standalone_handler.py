@@ -121,7 +121,7 @@ class CodeReviewHandlerTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(code_review, "_get_user", new=AsyncMock(return_value=SimpleNamespace(pk=12))):
             await code_review.handle_code_review_input(message, state)
         message.bot.download.assert_not_awaited()
-        self.assertIsNone(state.current)
+        self.assertEqual(state.current, CodeReviewSubmission.awaiting_code)
         self.assertIn("قابل خواندن نیست", message.answers[0][0])
 
 
