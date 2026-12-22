@@ -16,6 +16,7 @@ GITHUB_BUTTON = "🔎 توضیح مخزن"
 DEBUG_BUTTON = "🛠 دستیار دیباگ"
 ROADMAP_BUTTON = "🧭 مسیر یادگیری"
 SKILLS_BUTTON = "📊 مهارت‌ها و نقاط ضعف"
+CODE_REVIEW_BUTTON = "🧪 بررسی کد"
 HELP_BUTTON = "❔ راهنما"
 CANCEL_BUTTON = "لغو عملیات"
 BACK_BUTTON = "بازگشت"
@@ -31,6 +32,7 @@ MENU_BUTTONS = frozenset({
     DEBUG_BUTTON,
     ROADMAP_BUTTON,
     SKILLS_BUTTON,
+    CODE_REVIEW_BUTTON,
     HELP_BUTTON,
 })
 
@@ -41,7 +43,7 @@ def main_menu_keyboard() -> ReplyKeyboardMarkup:
             [KeyboardButton(text=DAILY_CHALLENGE_BUTTON), KeyboardButton(text=SUBMIT_SOLUTION_BUTTON)],
             [KeyboardButton(text=PROGRESS_BUTTON), KeyboardButton(text=PROFILE_BUTTON)],
             [KeyboardButton(text=ROADMAP_BUTTON)],
-            [KeyboardButton(text=SKILLS_BUTTON)],
+            [KeyboardButton(text=SKILLS_BUTTON), KeyboardButton(text=CODE_REVIEW_BUTTON)],
             [KeyboardButton(text=ADVICE_BUTTON), KeyboardButton(text=GITHUB_BUTTON)],
             [KeyboardButton(text=DEBUG_BUTTON), KeyboardButton(text=HELP_BUTTON)],
         ],

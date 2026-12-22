@@ -10,6 +10,7 @@ fallback_router = Router(name="fallback")
 HELP_TEXT = (
     "<b>راهنمای Dev Mentor</b>\n\n"
     "🎯 چالش روز: دریافت تمرین متناسب با پروفایل\n"
+    "🧪 بررسی کد: بازبینی مستقل کد از نظر کیفیت، باگ، امنیت و تست\n"
     "📨 ارسال راه‌حل: بررسی و ثبت تمرین امروز\n"
     "📈 پیشرفت: مرور تلاش‌ها و تداوم\n"
     "👤 پروفایل: دیدن یا ویرایش مشخصات\n"
@@ -17,7 +18,7 @@ HELP_TEXT = (
     "🔎 توضیح مخزن: ارسال لینک عمومی GitHub\n"
     "🛠 دستیار دیباگ: تحلیل کد برای کاربران مجاز\n\n"
     "همچنین می‌توانی از فرمان‌های /daily_challenge، /challenge_done، /my_attempts، "
-    "/profile، /advice، /explain_github و /debug استفاده کنی."
+    "/profile، /review، /advice، /explain_github و /debug استفاده کنی."
 )
 
 

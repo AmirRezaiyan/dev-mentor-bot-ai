@@ -7,6 +7,7 @@ from bot.handlers.daily_challenge import router as challenge_router
 from bot.handlers.challenge_done import router as challenge_done_router
 from bot.handlers.my_attempts import router as my_attempts_router
 from bot.handlers.submission import router as submission_router
+from bot.handlers.code_review import router as code_review_router
 from bot.utils.telegram_commands import set_bot_commands
 from bot.handlers.menu import router as menu_router, fallback_router
 from bot.handlers.github_explain import router as github_router
@@ -39,6 +40,7 @@ dp.include_router(challenge_router)
 dp.include_router(challenge_done_router)
 dp.include_router(my_attempts_router)
 dp.include_router(submission_router)
+dp.include_router(code_review_router)
 dp.include_router(github_router)
 dp.include_router(menu_router)
 dp.include_router(debug_router)

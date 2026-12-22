@@ -358,3 +358,24 @@ class UserSkillProgress(models.Model):
             models.CheckConstraint(condition=Q(weakness_score__gte=0.0, weakness_score__lte=1.0), name="userskillprogress_weakness_range"),
         ]
         indexes = [models.Index(fields=("user", "weakness_score"), name="bot_userski_user_weakness")]
+
+
+class StandaloneCodeReview(models.Model):
+    """A standalone review report; submitted source code is deliberately not retained."""
+
+    SOURCE_CHOICES = (
+        ("ai", "AI review"),
+        ("local", "Local fallback"),
+    )
+
+    user = models.ForeignKey(BotUser, on_delete=models.CASCADE, related_name="standalone_reviews")
+    language = models.CharField(max_length=100)
+    code_digest = models.CharField(max_length=64)
+    score = models.FloatField()
+    source = models.CharField(max_length=5, choices=SOURCE_CHOICES, default="ai")
+    result = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [models.Index(fields=("user", "-created_at"), name="bot_standalone_user_date")]
+        ordering = ("-created_at", "-id")

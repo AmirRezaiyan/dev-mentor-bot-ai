@@ -245,3 +245,58 @@ def format_skill_progress(progress_items) -> str:
             f"روند: {trend}  |  ارزیابی: {item.assessment_count}"
         )
     return "<b>📊 مهارت‌ها و نقاط ضعف</b>\n\n" + "\n\n".join(rows)
+
+
+def format_standalone_code_review(report: Mapping[str, Any]) -> str:
+    """Render a bounded, HTML-safe standalone code review."""
+    score = report.get("score", 0.0)
+    try:
+        score_text = f"{max(0.0, min(1.0, float(score))) * 10:.1f}/10"
+    except (TypeError, ValueError):
+        score_text = "—"
+
+    source = "تحلیل AI" if report.get("source") == "ai" else "تحلیل محلی"
+    sections = [
+        "<b>🧪 گزارش بررسی کد</b>",
+        f"امتیاز کیفیت: <b>{score_text}</b>  |  منبع: {source}",
+        escape_html(report.get("summary") or "گزارش خلاصه‌ای تولید نشد.", 500),
+    ]
+    strengths = report.get("strengths") or []
+    if strengths:
+        sections.append("<b>نقاط قوت</b>\n" + "\n".join(
+            f"• {escape_html(item, 260)}" for item in strengths[:4]
+        ))
+
+    findings = report.get("findings") or []
+    if findings:
+        severity_labels = {"critical": "بحرانی", "high": "زیاد", "medium": "متوسط", "low": "کم"}
+        rows = []
+        for finding in findings[:6]:
+            if not isinstance(finding, Mapping):
+                continue
+            severity = severity_labels.get(finding.get("severity"), "نامشخص")
+            category = escape_html(finding.get("category") or "general", 60)
+            line = finding.get("line")
+            line_text = f" — خط {line}" if isinstance(line, int) and not isinstance(line, bool) else ""
+            evidence = escape_html(finding.get("evidence") or "شواهد کافی ارائه نشده است.", 260)
+            recommendation = escape_html(finding.get("recommendation") or "این بخش را بازبینی کن.", 260)
+            rows.append(
+                f"• <b>{severity} / {category}{line_text}</b>\n"
+                f"  مشاهده: {evidence}\n  پیشنهاد: {recommendation}"
+            )
+        if rows:
+            sections.append("<b>موارد قابل بررسی</b>\n" + "\n".join(rows))
+
+    complexity = report.get("complexity") or {}
+    time_value = escape_html(complexity.get("time") or "قابل تعیین نیست", 120)
+    space_value = escape_html(complexity.get("space") or "قابل تعیین نیست", 120)
+    sections.append(f"<b>پیچیدگی تخمینی</b>\nزمان: {time_value}\nحافظه: {space_value}")
+
+    next_steps = report.get("next_steps") or []
+    if next_steps:
+        sections.append("<b>قدم‌های بعدی</b>\n" + "\n".join(
+            f"• {escape_html(item, 260)}" for item in next_steps[:3]
+        ))
+    if report.get("source") != "ai":
+        sections.append("<i>سرویس AI پاسخ ساختاریافته نداد؛ این گزارش فقط بر پایهٔ قواعد محلی و محدود تولید شده و تحلیل کامل امنیتی یا صحت کد نیست.</i>")
+    return "\n\n".join(sections)[:MAX_MESSAGE_LENGTH - 100]
