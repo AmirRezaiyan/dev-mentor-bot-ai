@@ -78,6 +78,27 @@ class CodeReviewHandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("بررسی می‌کنم", message.answers[0][0])
         self.assertIn("گزارش بررسی کد", message.answers[0][2].edits[0][0])
 
+    async def test_unsupported_document_extension_is_rejected_without_download(self):
+        state = FakeState()
+        state.current = CodeReviewSubmission.awaiting_code
+        state.data = {"review_language": "Python", "review_experience": "mid"}
+        message = FakeMessage()
+        message.document = SimpleNamespace(file_name="payload.exe", file_size=100)
+        with patch.object(code_review, "_get_user", new=AsyncMock(return_value=SimpleNamespace(pk=12))):
+            await code_review.handle_code_review_input(message, state)
+        self.assertIn("پسوند", message.answers[0][0])
+        self.assertEqual(state.current, CodeReviewSubmission.awaiting_code)
+
+    async def test_oversized_document_is_rejected_before_download(self):
+        state = FakeState()
+        state.current = CodeReviewSubmission.awaiting_code
+        message = FakeMessage()
+        message.document = SimpleNamespace(file_name="payload.py", file_size=200_001)
+        with patch.object(code_review, "_get_user", new=AsyncMock(return_value=SimpleNamespace(pk=12))):
+            await code_review.handle_code_review_input(message, state)
+        self.assertIn("۲۰۰ کیلوبایت", message.answers[0][0])
+        self.assertEqual(state.current, CodeReviewSubmission.awaiting_code)
+
     async def test_submission_claim_cleanup_failure_does_not_replace_active_state(self):
         state = FakeState()
         state.current = "existing"

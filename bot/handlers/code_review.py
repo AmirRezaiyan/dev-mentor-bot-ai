@@ -1,4 +1,5 @@
 import logging
+import os
 from aiogram import F, Router
 from aiogram.filters import Command, StateFilter
 from aiogram.fsm.context import FSMContext
@@ -10,6 +11,7 @@ from bot.services.code_review_standalone_service import MAX_CODE_REVIEW_INPUT_CH
 from bot.states import CodeReviewSubmission
 from bot.ui.keyboards import CANCEL_BUTTON, CODE_REVIEW_BUTTON, main_menu_keyboard, submission_keyboard
 from bot.ui.messages import format_standalone_code_review
+from bot.utils.security import ALLOWED_SUBMISSION_EXTENSIONS, is_payload_too_large
 from bot.utils.submission_state import clear_active_submission_state
 
 router = Router()
@@ -61,7 +63,20 @@ async def leave_code_review_for_menu(message: Message, state: FSMContext):
 
 @router.message(StateFilter(CodeReviewSubmission.awaiting_code), (F.text & ~F.text.startswith("/")) | F.document)
 async def handle_code_review_input(message: Message, state: FSMContext):
-    code = await _read_document_text(message) if message.document else (message.text or "")
+    if message.document:
+        filename = getattr(message.document, "file_name", None) or ""
+        extension = os.path.splitext(filename)[1].lower()
+        if extension not in ALLOWED_SUBMISSION_EXTENSIONS:
+            await message.answer(
+                "نوع فایل پشتیبانی نمی‌شود. فایل کد را با پسوند متنی معتبر مثل .py یا .js بفرست."
+            )
+            return
+        if is_payload_too_large(getattr(message.document, "file_size", None), None):
+            await message.answer("حجم فایل بیش از حد مجاز است. حداکثر ۲۰۰ کیلوبایت بفرست.")
+            return
+        code = await _read_document_text(message)
+    else:
+        code = message.text or ""
     if not isinstance(code, str) or not code.strip():
         await message.answer("متن کد قابل خواندن نیست. کد را به‌صورت متن یا فایل UTF-8 بفرست.")
         return
