@@ -259,27 +259,27 @@ def format_standalone_code_review(report: Mapping[str, Any]) -> str:
     sections = [
         "<b>🧪 گزارش بررسی کد</b>",
         f"امتیاز کیفیت: <b>{score_text}</b>  |  منبع: {source}",
-        escape_html(report.get("summary") or "گزارش خلاصه‌ای تولید نشد.", 500),
+        escape_html(report.get("summary") or "گزارش خلاصه‌ای تولید نشد.", 300),
     ]
     strengths = report.get("strengths") or []
     if strengths:
         sections.append("<b>نقاط قوت</b>\n" + "\n".join(
-            f"• {escape_html(item, 260)}" for item in strengths[:4]
+            f"• {escape_html(item, 140)}" for item in strengths[:3]
         ))
 
     findings = report.get("findings") or []
     if findings:
         severity_labels = {"critical": "بحرانی", "high": "زیاد", "medium": "متوسط", "low": "کم"}
         rows = []
-        for finding in findings[:6]:
+        for finding in findings[:4]:
             if not isinstance(finding, Mapping):
                 continue
             severity = severity_labels.get(finding.get("severity"), "نامشخص")
-            category = escape_html(finding.get("category") or "general", 60)
+            category = escape_html(finding.get("category") or "general", 50)
             line = finding.get("line")
             line_text = f" — خط {line}" if isinstance(line, int) and not isinstance(line, bool) else ""
-            evidence = escape_html(finding.get("evidence") or "شواهد کافی ارائه نشده است.", 260)
-            recommendation = escape_html(finding.get("recommendation") or "این بخش را بازبینی کن.", 260)
+            evidence = escape_html(finding.get("evidence") or "شواهد کافی ارائه نشده است.", 180)
+            recommendation = escape_html(finding.get("recommendation") or "این بخش را بازبینی کن.", 180)
             rows.append(
                 f"• <b>{severity} / {category}{line_text}</b>\n"
                 f"  مشاهده: {evidence}\n  پیشنهاد: {recommendation}"
@@ -288,48 +288,24 @@ def format_standalone_code_review(report: Mapping[str, Any]) -> str:
             sections.append("<b>موارد قابل بررسی</b>\n" + "\n".join(rows))
 
     complexity = report.get("complexity") or {}
-    time_value = escape_html(complexity.get("time") or "قابل تعیین نیست", 120)
-    space_value = escape_html(complexity.get("space") or "قابل تعیین نیست", 120)
+    time_value = escape_html(complexity.get("time") or "قابل تعیین نیست", 100)
+    space_value = escape_html(complexity.get("space") or "قابل تعیین نیست", 100)
     sections.append(f"<b>پیچیدگی تخمینی</b>\nزمان: {time_value}\nحافظه: {space_value}")
 
     next_steps = report.get("next_steps") or []
     if next_steps:
         sections.append("<b>قدم‌های بعدی</b>\n" + "\n".join(
-            f"• {escape_html(item, 260)}" for item in next_steps[:3]
+            f"• {escape_html(item, 120)}" for item in next_steps[:2]
         ))
+    if report.get("truncated"):
+        sections.append("<i>به دلیل محدودیت اندازه، فقط ۱۲٬۰۰۰ نویسهٔ ابتدایی کد به مدل AI ارسال شد.</i>")
     if report.get("source") != "ai":
         sections.append("<i>سرویس AI پاسخ ساختاریافته نداد؛ این گزارش فقط بر پایهٔ قواعد محلی و محدود تولید شده و تحلیل کامل امنیتی یا صحت کد نیست.</i>")
-    return "\n\n".join(sections)[:MAX_MESSAGE_LENGTH - 100]
 
- 
-
-def format_skill_assessment_question(question: Mapping[str, Any]) -> str:
-    prompt = escape_html(question.get("prompt") or "پرسش ارزیابی", 700)
-    skill = escape_html(question.get("skill_name") or "مهارت", 100)
-    index = question.get("index", 0)
-    total = question.get("total", 6)
-    return (
-        f"<b>پرسش {int(index) + 1} از {int(total)}</b>\n"
-        f"مهارت: {skill}\n\n{prompt}"
-    )
-
-
-def format_skill_assessment_result(summary: Mapping[str, Any]) -> str:
-    total = max(0, min(20, int(summary.get("total", 0))))
-    correct = max(0, min(total, int(summary.get("correct", 0))))
-    rows = []
-    for item in summary.get("skills", [])[:10]:
-        if not isinstance(item, Mapping):
-            continue
-        name = escape_html(item.get("name") or item.get("skill") or "مهارت", 120)
-        recommendation = escape_html(item.get("recommendation") or "", 240)
-        state = "پاسخ درست" if item.get("correct") else "نیازمند تمرین"
-        rows.append(f"<b>{name}</b> — {state}\n{recommendation}")
-    details = "\n\n".join(rows) if rows else "جزئیات مهارت در دسترس نیست."
-    return (
-        "<b>✅ سنجش اولیه کامل شد</b>\n\n"
-        f"پاسخ درست: <b>{correct} از {total}</b>\n\n"
-        f"{details}\n\n"
-        "<i>این نتیجه تخمین اولیه بر اساس چند پرسش است، نه مدرک یا ارزیابی جامع. "
-        "با ارسال کد و تمرین‌های بیشتر، تخمین مهارت‌ها دقیق‌تر می‌شود.</i>"
-    )[:MAX_MESSAGE_LENGTH - 100]
+    rendered = "\n\n".join(sections)
+    if len(rendered) > MAX_MESSAGE_LENGTH - 100:
+        # Keep valid HTML by dropping optional tail sections instead of cutting markup.
+        while len(rendered) > MAX_MESSAGE_LENGTH - 100 and len(sections) > 3:
+            sections.pop()
+            rendered = "\n\n".join(sections)
+    return rendered

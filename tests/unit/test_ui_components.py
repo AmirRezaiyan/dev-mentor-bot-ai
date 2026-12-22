@@ -202,6 +202,25 @@ class UIComponentTests(unittest.TestCase):
         self.assertIn("&lt;question&gt;", question)
         self.assertIn("&lt;Python&gt;", result)
 
+    def test_long_standalone_review_is_trimmed_without_cutting_html(self):
+        from bot.ui.messages import format_standalone_code_review
+        report = {
+            "score": 0.4, "source": "local", "truncated": True,
+            "summary": "<summary>" * 200,
+            "strengths": ["<strong>" * 100 for _ in range(8)],
+            "findings": [{
+                "severity": "high", "category": "security", "line": index + 1,
+                "evidence": "<evidence>" * 100,
+                "recommendation": "<recommendation>" * 100,
+            } for index in range(8)],
+            "complexity": {"time": "O(n)" * 100, "space": "O(1)" * 100},
+            "next_steps": ["<next>" * 100 for _ in range(3)],
+        }
+        rendered = format_standalone_code_review(report)
+        self.assertLessEqual(len(rendered), MAX_MESSAGE_LENGTH - 100)
+        self.assertTrue(rendered.startswith("<b>"))
+        self.assertIn("</b>", rendered)
+
     def test_assessment_keyboard_contains_only_answer_keys_and_session_scoped_callbacks(self):
         from bot.ui.keyboards import skill_assessment_keyboard
         keyboard = skill_assessment_keyboard("0123456789abcdef0123456789abcdef", {

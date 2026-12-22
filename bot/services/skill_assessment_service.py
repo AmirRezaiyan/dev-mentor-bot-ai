@@ -65,7 +65,7 @@ def answer_skill_assessment_sync(
             observations.append({
                 "skill": question["skill"],
                 "severity": "low" if is_correct else "high",
-                "confidence": 0.85,
+                "confidence": 0.7,
                 "evidence": (
                     f"Placement assessment: {'correct' if is_correct else 'incorrect'} "
                     f"answer for {definition.name}."

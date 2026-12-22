@@ -42,7 +42,7 @@ class SkillAssessmentServiceTests(unittest.TestCase):
             result = answer_skill_assessment_sync(self.user.telegram_id, key, index, answer)
         self.assertEqual(result["status"], "completed")
         progress = UserSkillProgress.objects.get(user=self.user, skill__key="data_structures")
-        self.assertGreater(progress.weakness_score, 0.6)
+        self.assertGreater(progress.weakness_score, 0.5)
         self.assertEqual(result["summary"]["correct"], 0)
 
     def test_stale_answers_and_cross_user_callbacks_are_rejected(self):
