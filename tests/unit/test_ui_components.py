@@ -178,5 +178,46 @@ class UIComponentTests(unittest.TestCase):
         self.assertEqual(escape_html("&&", limit=5), "&amp;")
 
 
+    def test_phase_one_formatters_escape_untrusted_ai_fields(self):
+        from bot.ui.messages import format_standalone_code_review, format_skill_assessment_question, format_skill_assessment_result
+        review = format_standalone_code_review({
+            "score": 0.8, "source": "ai", "summary": "<script>alert(1)</script>",
+            "strengths": ["<b>unsafe</b>"], "findings": [{
+                "severity": "high", "category": "security", "line": 2,
+                "evidence": "<img src=x>", "recommendation": "<script>fix</script>",
+            }],
+            "complexity": {"time": "O(n)", "space": "O(1)"}, "next_steps": ["<unsafe>"],
+        })
+        question = format_skill_assessment_question({
+            "prompt": "<question>", "skill_name": "<skill>", "index": 0, "total": 6,
+        })
+        result = format_skill_assessment_result({
+            "correct": 1, "total": 6,
+            "skills": [{"name": "<Python>", "correct": False, "recommendation": "<practice>"}],
+        })
+        for value in (review, question, result):
+            self.assertNotIn("<script>", value)
+            self.assertNotIn("<img", value)
+            self.assertLess(len(value), MAX_MESSAGE_LENGTH)
+        self.assertIn("&lt;question&gt;", question)
+        self.assertIn("&lt;Python&gt;", result)
+
+    def test_assessment_keyboard_contains_only_answer_keys_and_session_scoped_callbacks(self):
+        from bot.ui.keyboards import skill_assessment_keyboard
+        keyboard = skill_assessment_keyboard("0123456789abcdef0123456789abcdef", {
+            "index": 2,
+            "options": {"a": "Option A", "b": "Option B"},
+        })
+        callbacks = [button.callback_data for row in keyboard.inline_keyboard for button in row]
+        self.assertEqual(
+            callbacks,
+            [
+                "assess:0123456789abcdef0123456789abcdef:2:a",
+                "assess:0123456789abcdef0123456789abcdef:2:b",
+                "assess:cancel:0123456789abcdef0123456789abcdef",
+            ],
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

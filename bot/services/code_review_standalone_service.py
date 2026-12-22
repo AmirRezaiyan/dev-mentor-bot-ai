@@ -109,7 +109,7 @@ def _normalize_review(data: Mapping, line_count: int) -> dict | None:
             evidence = _clean_text(item.get("evidence"), 300)
             recommendation = _clean_text(item.get("recommendation"), 300)
             line = item.get("line")
-            if severity not in _ALLOWED_SEVERITIES or category not in _ALLOWED_CATEGORIES or not evidence or not recommendation:
+            if not isinstance(severity, str) or not isinstance(category, str) or severity not in _ALLOWED_SEVERITIES or category not in _ALLOWED_CATEGORIES or not evidence or not recommendation:
                 continue
             if isinstance(line, bool) or not isinstance(line, int) or not 1 <= line <= max(1, line_count):
                 line = None
@@ -169,6 +169,7 @@ async def review_standalone_code(user_id: int, telegram_id: int, code_text: str,
     digest = hashlib.sha256(code_text.encode("utf-8", errors="replace")).hexdigest()
     report["source"] = source
     report["language"] = language[:100]
+    report["truncated"] = len(code_text) > 12_000
 
     @sync_to_async
     def _save():

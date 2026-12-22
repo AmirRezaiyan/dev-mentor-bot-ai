@@ -29,7 +29,7 @@ class StandaloneCodeReviewServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(report["source"], "ai")
         self.assertEqual(len(report["findings"]), 2)
         self.assertIsNone(report["findings"][1]["line"])
-        saved = await sync_to_async(list)(StandaloneCodeReview.objects.all())
+        saved = await sync_to_async(list)(StandaloneCodeReview.objects.filter(user=self.user))
         self.assertEqual(len(saved), 1)
         self.assertEqual(saved[0].code_digest, hashlib.sha256(code.encode()).hexdigest())
         self.assertFalse(hasattr(saved[0], "code_text"))
