@@ -9,7 +9,7 @@ from collections.abc import Mapping
 from asgiref.sync import sync_to_async
 
 from bot.models import BotUser, StandaloneCodeReview
-from bot.services.ai_limits import prepare_ai_submission_excerpt
+from bot.services.ai_limits import MAX_AI_SUBMISSION_CHARS, prepare_ai_submission_excerpt
 from bot.services.code_review_service import review_code_locally
 from bot.services.gemini_client import call_gemini
 
@@ -154,6 +154,7 @@ async def review_standalone_code(user_id: int, telegram_id: int, code_text: str,
         raise ValueError("Submitted code must be a non-empty string.")
     if len(code_text) > MAX_CODE_REVIEW_INPUT_CHARS:
         raise ValueError("Submitted code exceeds the review size limit.")
+    visible_code = code_text[:MAX_AI_SUBMISSION_CHARS]
     prompt = build_standalone_review_prompt(language, experience, prepare_ai_submission_excerpt(code_text))
     try:
         raw = await call_gemini(prompt, telegram_id=telegram_id)
@@ -165,7 +166,7 @@ async def review_standalone_code(user_id: int, telegram_id: int, code_text: str,
     if isinstance(raw, str) and not raw.startswith("⚠️"):
         parsed = _extract_json(raw)
         if parsed is not None:
-            report = _normalize_review(parsed, len(code_text.splitlines()))
+            report = _normalize_review(parsed, len(visible_code.splitlines()))
     if report is None:
         source = "local"
         report = _local_review(code_text, experience)
@@ -173,7 +174,7 @@ async def review_standalone_code(user_id: int, telegram_id: int, code_text: str,
     digest = hashlib.sha256(code_text.encode("utf-8", errors="replace")).hexdigest()
     report["source"] = source
     report["language"] = language[:100]
-    report["truncated"] = len(code_text) > 12_000
+    report["truncated"] = len(code_text) > MAX_AI_SUBMISSION_CHARS
 
     @sync_to_async
     def _save():

@@ -111,5 +111,19 @@ class CodeReviewHandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("رزرو ارسال قبلی", message.answers[0][0])
 
 
+    async def test_document_with_unknown_size_is_rejected_without_download(self):
+        state = FakeState()
+        state.current = CodeReviewSubmission.awaiting_code
+        state.data = {"review_language": "Python", "review_experience": "mid"}
+        message = FakeMessage()
+        message.document = SimpleNamespace(file_name="solution.py", file_size=None)
+        message.bot = SimpleNamespace(download=AsyncMock())
+        with patch.object(code_review, "_get_user", new=AsyncMock(return_value=SimpleNamespace(pk=12))):
+            await code_review.handle_code_review_input(message, state)
+        message.bot.download.assert_not_awaited()
+        self.assertIsNone(state.current)
+        self.assertIn("قابل خواندن نیست", message.answers[0][0])
+
+
 if __name__ == "__main__":
     unittest.main()

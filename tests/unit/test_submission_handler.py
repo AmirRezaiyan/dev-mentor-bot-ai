@@ -540,5 +540,22 @@ class SubmissionHandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.state.cleared)
 
 
+    async def test_missing_or_invalid_reported_file_size_is_rejected_before_download(self):
+        for size in (None, True, -1):
+            document = SimpleNamespace(file_id="file-id", file_size=size)
+            bot = SimpleNamespace(download=AsyncMock())
+            message = SimpleNamespace(document=document, bot=bot)
+            result = await submission._read_document_text(message)
+            self.assertIsNone(result)
+            bot.download.assert_not_awaited()
+
+    async def test_declared_file_size_over_limit_is_rejected_before_download(self):
+        document = SimpleNamespace(file_id="file-id", file_size=200_001)
+        bot = SimpleNamespace(download=AsyncMock())
+        result = await submission._read_document_text(SimpleNamespace(document=document, bot=bot))
+        self.assertIsNone(result)
+        bot.download.assert_not_awaited()
+
+
 if __name__ == "__main__":
     unittest.main()

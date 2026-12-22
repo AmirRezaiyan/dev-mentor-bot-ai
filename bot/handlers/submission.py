@@ -33,6 +33,17 @@ logger = logging.getLogger(__name__)
 async def _read_document_text(message: Message) -> str | None:
     if not message.document:
         return None
+    # Telegram's file_size is optional. Reject unknown or malformed metadata before
+    # downloading so an unbounded file cannot be fetched and only then rejected.
+    reported_size = getattr(message.document, "file_size", None)
+    if (
+        isinstance(reported_size, bool)
+        or not isinstance(reported_size, int)
+        or reported_size <= 0
+        or is_payload_too_large(reported_size, None)
+    ):
+        logger.warning("Rejected document with missing, invalid, empty, or oversized file_size")
+        return None
     try:
         with tempfile.TemporaryDirectory() as tmpdir:
             # Never use the user-supplied filename as a filesystem path.

@@ -238,5 +238,23 @@ class UIComponentTests(unittest.TestCase):
         )
 
 
+    def test_assessment_result_remains_complete_html_when_input_is_oversized(self):
+        from bot.ui.messages import format_skill_assessment_result
+        result = format_skill_assessment_result({
+            "correct": 6,
+            "total": 6,
+            "skills": [{
+                "name": "<name>" * 200,
+                "correct": False,
+                "recommendation": "<recommendation>" * 200,
+                "explanation": "<explanation>" * 200,
+            } for _ in range(10)],
+        })
+        self.assertLessEqual(len(result), MAX_MESSAGE_LENGTH - 100)
+        self.assertTrue(result.endswith("</i>"))
+        self.assertEqual(result.count("<b>"), result.count("</b>"))
+        self.assertEqual(result.count("<i>"), result.count("</i>"))
+
+
 if __name__ == "__main__":
     unittest.main()

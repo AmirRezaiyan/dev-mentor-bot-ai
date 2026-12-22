@@ -333,7 +333,7 @@ def format_skill_assessment_result(summary: Mapping[str, Any]) -> str:
     total = max(0, min(20, int(summary.get("total", 0))))
     correct = max(0, min(total, int(summary.get("correct", 0))))
     rows = []
-    for item in summary.get("skills", [])[:10]:
+    for item in summary.get("skills", [])[:6]:
         if not isinstance(item, Mapping):
             continue
         name = escape_html(item.get("name") or item.get("skill") or "مهارت", 120)
@@ -349,4 +349,4 @@ def format_skill_assessment_result(summary: Mapping[str, Any]) -> str:
         f"{details}\n\n"
         "<i>این نتیجه تخمین اولیه بر اساس چند پرسش است، نه مدرک یا ارزیابی جامع. "
         "با ارسال کد و تمرین‌های بیشتر، تخمین مهارت‌ها دقیق‌تر می‌شود.</i>"
-    )[:MAX_MESSAGE_LENGTH - 100]
+    )

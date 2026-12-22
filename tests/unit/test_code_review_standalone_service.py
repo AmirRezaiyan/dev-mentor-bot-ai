@@ -72,3 +72,27 @@ class StandaloneCodeReviewServiceTests(unittest.IsolatedAsyncioTestCase):
             await service.review_standalone_code(self.user.pk, self.user.telegram_id, " ", "Python", "junior")
         with self.assertRaises(ValueError):
             await service.review_standalone_code(self.user.pk, self.user.telegram_id, "x" * (service.MAX_CODE_REVIEW_INPUT_CHARS + 1), "Python", "junior")
+
+
+    async def test_ai_line_references_cannot_point_into_omitted_code(self):
+        code = "\n".join(
+            f"line_{index} = '{'x' * 180}'" for index in range(1, 101)
+        )
+        self.assertGreater(len(code), service.MAX_AI_SUBMISSION_CHARS)
+        payload = {
+            "score": 0.8,
+            "summary": "Only the visible excerpt was reviewed.",
+            "findings": [{
+                "severity": "medium",
+                "category": "bug",
+                "line": 90,
+                "evidence": "A finding in a line beyond the excerpt.",
+                "recommendation": "Review the omitted source separately.",
+            }],
+        }
+        with patch.object(service, "call_gemini", new=AsyncMock(return_value=json.dumps(payload))):
+            report = await service.review_standalone_code(
+                self.user.pk, self.user.telegram_id, code, "Python", "mid"
+            )
+        self.assertTrue(report["truncated"])
+        self.assertIsNone(report["findings"][0]["line"])
