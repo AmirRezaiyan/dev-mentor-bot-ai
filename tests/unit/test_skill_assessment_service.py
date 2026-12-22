@@ -1,11 +1,13 @@
 import unittest
 from uuid import UUID, uuid4
+from django.db import IntegrityError, transaction
 
 from tests import support
 from bot.models import BotUser, SkillAssessment, SkillAssessmentRun, UserSkillProgress
 from bot.skill_assessment_bank import QUESTIONS
 from bot.services.skill_assessment_service import (
     answer_skill_assessment_sync,
+    cancel_active_skill_assessment_sync,
     cancel_skill_assessment_sync,
     start_skill_assessment_sync,
 )
@@ -63,11 +65,59 @@ class SkillAssessmentServiceTests(unittest.TestCase):
         second = start_skill_assessment_sync(self.user.telegram_id)
         self.assertEqual(SkillAssessmentRun.objects.get(session_key=UUID(hex=first["session_key"])).status, "cancelled")
         self.assertEqual(SkillAssessmentRun.objects.get(session_key=UUID(hex=second["session_key"])).status, "active")
+        self.assertEqual(SkillAssessmentRun.objects.filter(user=self.user, status="active").count(), 1)
 
     def test_cancel_is_scoped_to_the_owner(self):
         session = start_skill_assessment_sync(self.user.telegram_id)
         self.assertFalse(cancel_skill_assessment_sync(self.other.telegram_id, session["session_key"]))
         self.assertTrue(cancel_skill_assessment_sync(self.user.telegram_id, session["session_key"]))
+
+
+    def test_database_enforces_one_active_assessment_per_user(self):
+        start_skill_assessment_sync(self.user.telegram_id)
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                SkillAssessmentRun.objects.create(user=self.user, status="active")
+
+    def test_completed_run_does_not_apply_final_answer_twice(self):
+        session = start_skill_assessment_sync(self.user.telegram_id)
+        key = session["session_key"]
+        final_result = None
+        for index, question in enumerate(QUESTIONS):
+            final_result = answer_skill_assessment_sync(
+                self.user.telegram_id, key, index, question["correct"]
+            )
+        self.assertEqual(final_result["status"], "completed")
+        repeated = answer_skill_assessment_sync(
+            self.user.telegram_id,
+            key,
+            len(QUESTIONS) - 1,
+            QUESTIONS[-1]["correct"],
+        )
+        self.assertEqual(repeated["status"], "already_completed")
+        self.assertEqual(
+            SkillAssessment.objects.filter(assessment_run__session_key=UUID(hex=key)).count(),
+            len(QUESTIONS),
+        )
+        self.assertTrue(repeated["summary"]["skills"][0]["explanation"])
+
+    def test_invalid_question_index_type_does_not_advance_session(self):
+        session = start_skill_assessment_sync(self.user.telegram_id)
+        key = session["session_key"]
+        result = answer_skill_assessment_sync(
+            self.user.telegram_id, key, True, QUESTIONS[0]["correct"]
+        )
+        self.assertEqual(result["status"], "invalid")
+        run = SkillAssessmentRun.objects.get(session_key=UUID(hex=key))
+        self.assertEqual(run.current_question, 0)
+        self.assertEqual(run.answers, {})
+
+    def test_cancel_active_sessions_command_service_cancels_only_owners_sessions(self):
+        start_skill_assessment_sync(self.user.telegram_id)
+        start_skill_assessment_sync(self.other.telegram_id)
+        self.assertEqual(cancel_active_skill_assessment_sync(self.user.telegram_id), 1)
+        self.assertEqual(SkillAssessmentRun.objects.filter(user=self.user, status="active").count(), 0)
+        self.assertEqual(SkillAssessmentRun.objects.filter(user=self.other, status="active").count(), 1)
 
 
 if __name__ == "__main__":

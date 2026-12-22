@@ -155,7 +155,11 @@ async def review_standalone_code(user_id: int, telegram_id: int, code_text: str,
     if len(code_text) > MAX_CODE_REVIEW_INPUT_CHARS:
         raise ValueError("Submitted code exceeds the review size limit.")
     prompt = build_standalone_review_prompt(language, experience, prepare_ai_submission_excerpt(code_text))
-    raw = await call_gemini(prompt, telegram_id=telegram_id)
+    try:
+        raw = await call_gemini(prompt, telegram_id=telegram_id)
+    except Exception:
+        logger.exception("Standalone code review AI request failed for user_id=%s", user_id)
+        raw = None
     report = None
     source = "ai"
     if isinstance(raw, str) and not raw.startswith("⚠️"):

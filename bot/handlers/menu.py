@@ -19,7 +19,7 @@ HELP_TEXT = (
     "🔎 توضیح مخزن: ارسال لینک عمومی GitHub\n"
     "🛠 دستیار دیباگ: تحلیل کد برای کاربران مجاز\n\n"
     "همچنین می‌توانی از فرمان‌های /daily_challenge، /challenge_done، /my_attempts، "
-    "/profile، /review، /assess، /advice، /explain_github و /debug استفاده کنی."
+    "/profile، /review، /assess، /skills، /advice، /explain_github و /debug استفاده کنی."
 )
 
 

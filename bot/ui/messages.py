@@ -331,9 +331,11 @@ def format_skill_assessment_result(summary: Mapping[str, Any]) -> str:
         if not isinstance(item, Mapping):
             continue
         name = escape_html(item.get("name") or item.get("skill") or "مهارت", 120)
-        recommendation = escape_html(item.get("recommendation") or "", 240)
+        recommendation = escape_html(item.get("recommendation") or "", 150)
+        explanation = escape_html(item.get("explanation") or "", 150)
         state = "پاسخ درست" if item.get("correct") else "نیازمند تمرین"
-        rows.append(f"<b>{name}</b> — {state}\n{recommendation}")
+        detail = f"\nتوضیح: {explanation}" if explanation else ""
+        rows.append(f"<b>{name}</b> — {state}\n{recommendation}{detail}")
     details = "\n\n".join(rows) if rows else "جزئیات مهارت در دسترس نیست."
     return (
         "<b>✅ سنجش اولیه کامل شد</b>\n\n"

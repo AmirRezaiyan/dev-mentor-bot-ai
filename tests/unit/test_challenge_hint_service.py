@@ -40,6 +40,12 @@ class ChallengeHintServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["source"], "local")
         self.assertIn("شبه‌کد", result["hint"])
 
+    async def test_unexpected_ai_exception_uses_local_progressive_hint(self):
+        with patch.object(service, "call_gemini", new=AsyncMock(side_effect=RuntimeError("AI unavailable"))):
+            result = await service.get_progressive_hint(self.user.telegram_id, 2)
+        self.assertEqual(result["source"], "local")
+        self.assertIn("راهنمایی دقیق‌تر", result["hint"])
+
     async def test_rate_limit_is_not_bypassed_by_local_fallback(self):
         with patch.object(service, "call_gemini", new=AsyncMock(return_value=service.AI_RATE_LIMIT_MESSAGE)):
             result = await service.get_progressive_hint(self.user.telegram_id, 2)

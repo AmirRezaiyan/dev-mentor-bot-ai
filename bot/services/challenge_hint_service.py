@@ -82,7 +82,11 @@ async def get_progressive_hint(telegram_id: int, level: int) -> dict:
             date=timezone.localdate(),
         ).first()
 
-    challenge = await _load()
+    try:
+        challenge = await _load()
+    except Exception:
+        logger.exception("Could not load daily challenge hint for telegram_id=%s", telegram_id)
+        return {"error": "راهنما فعلاً در دسترس نیست. کمی بعد دوباره تلاش کن."}
     if challenge is None:
         return {"error": "چالش فعالی برای امروز پیدا نشد."}
     first_hint = (challenge.hint or "").strip()
@@ -92,8 +96,12 @@ async def get_progressive_hint(telegram_id: int, level: int) -> dict:
         return {"hint": first_hint[:700], "level": level, "source": "stored"}
 
     prompt = build_progressive_hint_prompt(challenge, level)
-    raw = await call_gemini(prompt, telegram_id=telegram_id)
-    if raw in {AI_RATE_LIMIT_MESSAGE, AI_RATE_LIMIT_UNAVAILABLE_MESSAGE}:
+    try:
+        raw = await call_gemini(prompt, telegram_id=telegram_id)
+    except Exception:
+        logger.exception("AI progressive hint failed for telegram_id=%s level=%s", telegram_id, level)
+        raw = None
+    if isinstance(raw, str) and raw in {AI_RATE_LIMIT_MESSAGE, AI_RATE_LIMIT_UNAVAILABLE_MESSAGE}:
         return {"error": raw}
 
     hint = _extract_hint(raw) if isinstance(raw, str) else None

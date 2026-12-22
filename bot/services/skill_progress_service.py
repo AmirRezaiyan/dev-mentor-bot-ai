@@ -1,5 +1,7 @@
 """Persistence and aggregation for evidence-based per-skill progress."""
 
+import math
+
 from django.db import IntegrityError, transaction
 
 from bot.models import (
@@ -60,10 +62,35 @@ def record_skill_assessments_sync(
             raise ValueError("Submission event does not belong to this user challenge.")
     elif challenge_id is None:
         raise ValueError("A challenge is required for challenge-based skill assessments.")
+    if not isinstance(skill_gaps, list):
+        return 0
+    normalized_source = source if isinstance(source, str) and source in {"ai", "local", "assessment"} else "ai"
     created = []
-    for gap in skill_gaps:
-        definition = SKILL_CATALOG.get(gap.get("skill"))
+    for gap in skill_gaps[:10]:
+        if not isinstance(gap, dict):
+            continue
+        skill_key = gap.get("skill")
+        if not isinstance(skill_key, str):
+            continue
+        definition = SKILL_CATALOG.get(skill_key)
         if definition is None:
+            continue
+        severity = gap.get("severity")
+        confidence = gap.get("confidence")
+        evidence = gap.get("evidence", "")
+        if (
+            not isinstance(severity, str)
+            or severity not in {"low", "medium", "high"}
+            or isinstance(confidence, bool)
+            or not isinstance(confidence, (int, float))
+            or not isinstance(evidence, str)
+        ):
+            continue
+        try:
+            confidence_value = float(confidence)
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if not math.isfinite(confidence_value) or not 0.0 <= confidence_value <= 1.0:
             continue
         skill, _ = LearningSkill.objects.get_or_create(
             key=definition.key,
@@ -85,10 +112,10 @@ def record_skill_assessments_sync(
             "user_id": user_id,
             "challenge_id": challenge_id,
             "assessment_run_id": assessment_run_id,
-            "severity": gap["severity"],
-            "confidence": gap["confidence"],
-            "evidence": gap.get("evidence", "")[:500],
-            "source": source if source in {"ai", "local", "assessment"} else "ai",
+            "severity": severity,
+            "confidence": round(confidence_value, 3),
+            "evidence": evidence[:500],
+            "source": normalized_source,
         }
         try:
             assessment, was_created = SkillAssessment.objects.get_or_create(

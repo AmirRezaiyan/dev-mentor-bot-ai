@@ -300,6 +300,10 @@ class SkillAssessmentRun(models.Model):
     completed_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("user",), condition=Q(status="active"), name="unique_active_assess_run"),
+            models.CheckConstraint(condition=Q(status__in=("active", "completed", "cancelled")), name="skillassessrun_valid_status"),
+        ]
         indexes = [models.Index(fields=("user", "status"), name="bot_assessrun_user_status")]
         ordering = ("-created_at", "-id")
 
@@ -399,5 +403,9 @@ class StandaloneCodeReview(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
+        constraints = [
+            models.CheckConstraint(condition=Q(score__gte=0.0, score__lte=1.0), name="standalone_review_score_range"),
+            models.CheckConstraint(condition=Q(source__in=("ai", "local")), name="standalone_review_valid_source"),
+        ]
         indexes = [models.Index(fields=("user", "-created_at"), name="bot_standalone_user_date")]
         ordering = ("-created_at", "-id")

@@ -2,6 +2,7 @@ import hashlib
 import json
 import unittest
 from unittest.mock import AsyncMock, patch
+from django.db import IntegrityError, transaction
 from uuid import uuid4
 from asgiref.sync import sync_to_async
 from tests import support

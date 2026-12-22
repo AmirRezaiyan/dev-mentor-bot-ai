@@ -120,6 +120,31 @@ class SkillProgressServiceTests(TestCase):
         self.assertEqual([item.skill.key for item in priorities], ["testing"])
 
 
+    def test_malformed_skill_observations_are_ignored_safely(self):
+        gaps = [
+            None,
+            {"skill": ["testing"], "severity": "high", "confidence": 0.9},
+            {"skill": "testing", "severity": ["high"], "confidence": 0.9},
+            {"skill": "testing", "severity": "high", "confidence": True},
+            {"skill": "testing", "severity": "high", "confidence": float("inf")},
+            {"skill": "testing", "severity": "high", "confidence": 10**1000},
+            {"skill": "testing", "severity": "high", "confidence": 0.9, "evidence": {}},
+            {"skill": "testing", "severity": "high", "confidence": 0.9, "evidence": "Valid evidence"},
+        ]
+        created = record_skill_assessments_sync(
+            self.user.pk, self.challenge.pk, gaps, source=["invalid-source"]
+        )
+        self.assertEqual(created, 1)
+        assessment = SkillAssessment.objects.get(user=self.user, skill__key="testing")
+        self.assertEqual(assessment.source, "ai")
+        self.assertEqual(assessment.evidence, "Valid evidence")
+        self.assertAlmostEqual(assessment.confidence, 0.9)
+
+    def test_non_list_skill_gap_payload_is_ignored(self):
+        self.assertEqual(record_skill_assessments_sync(self.user.pk, self.challenge.pk, None), 0)
+        self.assertEqual(SkillAssessment.objects.filter(user=self.user).count(), 0)
+
+
 if __name__ == "__main__":
     import unittest
     unittest.main()

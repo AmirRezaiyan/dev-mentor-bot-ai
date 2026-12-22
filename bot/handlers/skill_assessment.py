@@ -1,15 +1,18 @@
 import logging
 from aiogram import F, Router
 from aiogram.types import CallbackQuery, Message
-from aiogram.filters import Command
+from aiogram.filters import Command, StateFilter
+from aiogram.fsm.context import FSMContext
 from asgiref.sync import sync_to_async
 
 from bot.models import BotUser
 from bot.services.skill_assessment_service import (
     answer_skill_assessment_sync,
+    cancel_active_skill_assessment_sync,
     cancel_skill_assessment_sync,
     start_skill_assessment_sync,
 )
+from bot.utils.submission_state import clear_active_submission_state
 from bot.ui.keyboards import ASSESSMENT_BUTTON, main_menu_keyboard, skill_assessment_keyboard
 from bot.ui.messages import format_skill_assessment_question, format_skill_assessment_result
 
@@ -24,15 +27,20 @@ def _user_exists(telegram_id: int) -> bool:
 
 @router.message(Command("assess"))
 @router.message(F.text == ASSESSMENT_BUTTON)
-async def start_skill_assessment(message: Message):
+async def start_skill_assessment(message: Message, state: FSMContext):
     telegram_id = getattr(getattr(message, "from_user", None), "id", None)
     if telegram_id is None:
         await message.answer("شناسهٔ کاربری در دسترس نیست.")
         return
-    if not await _user_exists(telegram_id):
-        await message.answer("برای شروع، ابتدا /start را بزن و پروفایلت را تکمیل کن.", reply_markup=main_menu_keyboard())
-        return
     try:
+        if not await _user_exists(telegram_id):
+            await message.answer("برای شروع، ابتدا /start را بزن و پروفایلت را تکمیل کن.", reply_markup=main_menu_keyboard())
+            return
+        cleanup = await clear_active_submission_state(state, telegram_id)
+        if cleanup is False:
+            await message.answer("رزرو ارسال قبلی هنوز آزاد نشده است؛ سنجش مهارت شروع نشد. کمی بعد دوباره تلاش کن.")
+            return
+        await state.clear()
         session = await sync_to_async(start_skill_assessment_sync)(telegram_id)
     except Exception:
         logger.exception("Could not start skill assessment for telegram_id=%s", telegram_id)
@@ -61,8 +69,11 @@ async def skill_assessment_callback(query: CallbackQuery):
     parts = data.split(":")
     if len(parts) == 3 and parts[1] == "cancel":
         cancelled = await sync_to_async(cancel_skill_assessment_sync)(telegram_id, parts[2])
-        await query.answer("آزمون لغو شد." if cancelled else "این آزمون دیگر فعال نیست.")
-        await query.message.answer("سنجش مهارت لغو شد.", reply_markup=main_menu_keyboard())
+        if cancelled:
+            await query.answer("آزمون لغو شد.")
+            await query.message.answer("سنجش مهارت لغو شد.", reply_markup=main_menu_keyboard())
+        else:
+            await query.answer("این آزمون دیگر فعال نیست.", show_alert=True)
         return
     if len(parts) != 4:
         await query.answer("گزینه معتبر نیست.", show_alert=True)
@@ -103,7 +114,7 @@ async def skill_assessment_callback(query: CallbackQuery):
     if status == "cancelled":
         await query.answer("این آزمون لغو شده است.", show_alert=True)
         return
-    if status == "completed":
+    if status == "already_completed":
         await query.answer("این آزمون قبلاً تکمیل شده است.")
         if result.get("summary"):
             await query.message.answer(
@@ -111,6 +122,9 @@ async def skill_assessment_callback(query: CallbackQuery):
                 parse_mode="HTML",
                 reply_markup=main_menu_keyboard(),
             )
+        return
+    if status == "invalid_state":
+        await query.answer("وضعیت آزمون معتبر نیست. آزمون تازه‌ای شروع کن.", show_alert=True)
         return
     await query.answer()
     if status == "next":
@@ -127,3 +141,17 @@ async def skill_assessment_callback(query: CallbackQuery):
             parse_mode="HTML",
             reply_markup=main_menu_keyboard(),
         )
+
+
+
+@router.message(StateFilter(None), Command("cancel"))
+async def cancel_active_assessment_command(message: Message):
+    telegram_id = getattr(getattr(message, "from_user", None), "id", None)
+    if telegram_id is None:
+        await message.answer("شناسهٔ کاربری در دسترس نیست.")
+        return
+    cancelled = await sync_to_async(cancel_active_skill_assessment_sync)(telegram_id)
+    if cancelled:
+        await message.answer("سنجش مهارت لغو شد.", reply_markup=main_menu_keyboard())
+    else:
+        await message.answer("آزمون فعالی برای لغو وجود ندارد.", reply_markup=main_menu_keyboard())
