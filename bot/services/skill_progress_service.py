@@ -30,26 +30,36 @@ def _trend_for(values):
 @transaction.atomic
 def record_skill_assessments_sync(
     user_id: int,
-    challenge_id: int,
+    challenge_id: int | None,
     skill_gaps: list,
     source: str = "ai",
     *,
     submission_event_id: int | None = None,
+    assessment_run_id: int | None = None,
 ) -> int:
     """Persist validated gaps once per submission event and refresh user aggregates.
 
     Supplying a submission event distinguishes separate attempts on the same challenge.
     Omitting it preserves the legacy challenge-level idempotency behavior.
     """
-    if submission_event_id is not None:
+    if assessment_run_id is not None:
+        from bot.models import SkillAssessmentRun
+        if challenge_id is not None or submission_event_id is not None:
+            raise ValueError("Placement assessment cannot be attached to a challenge event.")
+        if not SkillAssessmentRun.objects.filter(pk=assessment_run_id, user_id=user_id).exists():
+            raise ValueError("Assessment run does not belong to this user.")
+    elif submission_event_id is not None:
+        if challenge_id is None:
+            raise ValueError("A submission event requires a challenge.")
         event_exists = ProcessedSubmissionEvent.objects.filter(
             pk=submission_event_id,
             challenge_id=challenge_id,
             challenge__user_id=user_id,
         ).exists()
         if not event_exists:
-            raise ValueError("Submission event does not belong to this user's challenge.")
-
+            raise ValueError("Submission event does not belong to this user challenge.")
+    elif challenge_id is None:
+        raise ValueError("A challenge is required for challenge-based skill assessments.")
     created = []
     for gap in skill_gaps:
         definition = SKILL_CATALOG.get(gap.get("skill"))
@@ -65,25 +75,20 @@ def record_skill_assessments_sync(
             },
         )
 
-        if submission_event_id is None:
-            lookup = {
-                "user_id": user_id,
-                "challenge_id": challenge_id,
-                "skill": skill,
-            }
+        if assessment_run_id is not None:
+            lookup = {"assessment_run_id": assessment_run_id, "skill": skill}
+        elif submission_event_id is not None:
+            lookup = {"submission_event_id": submission_event_id, "skill": skill}
         else:
-            lookup = {
-                "submission_event_id": submission_event_id,
-                "skill": skill,
-            }
-
+            lookup = {"user_id": user_id, "challenge_id": challenge_id, "skill": skill}
         defaults = {
             "user_id": user_id,
             "challenge_id": challenge_id,
+            "assessment_run_id": assessment_run_id,
             "severity": gap["severity"],
             "confidence": gap["confidence"],
             "evidence": gap.get("evidence", "")[:500],
-            "source": source if source in {"ai", "local"} else "ai",
+            "source": source if source in {"ai", "local", "assessment"} else "ai",
         }
         try:
             assessment, was_created = SkillAssessment.objects.get_or_create(

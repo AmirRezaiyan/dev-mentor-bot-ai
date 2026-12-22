@@ -300,3 +300,36 @@ def format_standalone_code_review(report: Mapping[str, Any]) -> str:
     if report.get("source") != "ai":
         sections.append("<i>سرویس AI پاسخ ساختاریافته نداد؛ این گزارش فقط بر پایهٔ قواعد محلی و محدود تولید شده و تحلیل کامل امنیتی یا صحت کد نیست.</i>")
     return "\n\n".join(sections)[:MAX_MESSAGE_LENGTH - 100]
+
+ 
+
+def format_skill_assessment_question(question: Mapping[str, Any]) -> str:
+    prompt = escape_html(question.get("prompt") or "پرسش ارزیابی", 700)
+    skill = escape_html(question.get("skill_name") or "مهارت", 100)
+    index = question.get("index", 0)
+    total = question.get("total", 6)
+    return (
+        f"<b>پرسش {int(index) + 1} از {int(total)}</b>\n"
+        f"مهارت: {skill}\n\n{prompt}"
+    )
+
+
+def format_skill_assessment_result(summary: Mapping[str, Any]) -> str:
+    total = max(0, min(20, int(summary.get("total", 0))))
+    correct = max(0, min(total, int(summary.get("correct", 0))))
+    rows = []
+    for item in summary.get("skills", [])[:10]:
+        if not isinstance(item, Mapping):
+            continue
+        name = escape_html(item.get("name") or item.get("skill") or "مهارت", 120)
+        recommendation = escape_html(item.get("recommendation") or "", 240)
+        state = "پاسخ درست" if item.get("correct") else "نیازمند تمرین"
+        rows.append(f"<b>{name}</b> — {state}\n{recommendation}")
+    details = "\n\n".join(rows) if rows else "جزئیات مهارت در دسترس نیست."
+    return (
+        "<b>✅ سنجش اولیه کامل شد</b>\n\n"
+        f"پاسخ درست: <b>{correct} از {total}</b>\n\n"
+        f"{details}\n\n"
+        "<i>این نتیجه تخمین اولیه بر اساس چند پرسش است، نه مدرک یا ارزیابی جامع. "
+        "با ارسال کد و تمرین‌های بیشتر، تخمین مهارت‌ها دقیق‌تر می‌شود.</i>"
+    )[:MAX_MESSAGE_LENGTH - 100]

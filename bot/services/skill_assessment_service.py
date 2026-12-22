@@ -1,0 +1,113 @@
+"""Transactional orchestration for short, evidence-backed skill placement sessions."""
+from uuid import UUID
+from django.db import transaction
+from django.utils import timezone
+
+from bot.models import BotUser, SkillAssessmentRun
+from bot.skill_assessment_bank import QUESTIONS, public_question
+from bot.services.skill_progress_service import record_skill_assessments_sync
+from bot.skill_taxonomy import SKILL_CATALOG
+
+
+def start_skill_assessment_sync(telegram_id: int) -> dict | None:
+    with transaction.atomic():
+        user = BotUser.objects.filter(telegram_id=telegram_id).first()
+        if user is None:
+            return None
+        SkillAssessmentRun.objects.filter(user=user, status="active").update(status="cancelled")
+        run = SkillAssessmentRun.objects.create(user=user)
+        return {"session_key": run.session_key.hex, "question": public_question(0)}
+
+
+def answer_skill_assessment_sync(
+    telegram_id: int,
+    session_key: str,
+    question_index: int,
+    answer: str,
+) -> dict:
+    try:
+        key = UUID(hex=session_key)
+    except (TypeError, ValueError, AttributeError):
+        return {"status": "not_found"}
+
+    with transaction.atomic():
+        run = (
+            SkillAssessmentRun.objects.select_for_update()
+            .select_related("user")
+            .filter(user__telegram_id=telegram_id, session_key=key)
+            .first()
+        )
+        if run is None:
+            return {"status": "not_found"}
+        if run.status != "active":
+            return {"status": "completed" if run.status == "completed" else "cancelled", "summary": run.result_summary}
+        if isinstance(question_index, bool) or question_index != run.current_question:
+            return {"status": "stale", "question": public_question(run.current_question)}
+        if not isinstance(answer, str) or answer not in QUESTIONS[run.current_question]["options"]:
+            return {"status": "invalid"}
+
+        answers = dict(run.answers) if isinstance(run.answers, dict) else {}
+        answers[str(run.current_question)] = answer
+        next_index = run.current_question + 1
+        if next_index < len(QUESTIONS):
+            run.answers = answers
+            run.current_question = next_index
+            run.save(update_fields=("answers", "current_question", "updated_at"))
+            return {"status": "next", "question": public_question(next_index)}
+
+        observations = []
+        skills_summary = []
+        correct_count = 0
+        for index, question in enumerate(QUESTIONS):
+            is_correct = answers.get(str(index)) == question["correct"]
+            correct_count += int(is_correct)
+            definition = SKILL_CATALOG[question["skill"]]
+            observations.append({
+                "skill": question["skill"],
+                "severity": "low" if is_correct else "high",
+                "confidence": 0.85,
+                "evidence": (
+                    f"Placement assessment: {'correct' if is_correct else 'incorrect'} "
+                    f"answer for {definition.name}."
+                ),
+            })
+            skills_summary.append({
+                "skill": question["skill"],
+                "name": definition.name,
+                "correct": is_correct,
+                "recommendation": "پایهٔ اولیه قابل قبول است؛ با تمرین عمیق‌تر تثبیتش کن."
+                if is_correct else "این مبحث را در اولویت تمرین‌های بعدی قرار بده.",
+            })
+
+        record_skill_assessments_sync(
+            user_id=run.user_id,
+            challenge_id=None,
+            skill_gaps=observations,
+            source="assessment",
+            assessment_run_id=run.pk,
+        )
+        summary = {
+            "correct": correct_count,
+            "total": len(QUESTIONS),
+            "skills": skills_summary,
+            "completed_at": timezone.now().isoformat(),
+        }
+        run.answers = answers
+        run.current_question = len(QUESTIONS)
+        run.status = "completed"
+        run.result_summary = summary
+        run.completed_at = timezone.now()
+        run.save(update_fields=("answers", "current_question", "status", "result_summary", "completed_at", "updated_at"))
+        return {"status": "completed", "summary": summary}
+
+
+def cancel_skill_assessment_sync(telegram_id: int, session_key: str) -> bool:
+    try:
+        key = UUID(hex=session_key)
+    except (TypeError, ValueError, AttributeError):
+        return False
+    return SkillAssessmentRun.objects.filter(
+        user__telegram_id=telegram_id,
+        session_key=key,
+        status="active",
+    ).update(status="cancelled", updated_at=timezone.now()) == 1

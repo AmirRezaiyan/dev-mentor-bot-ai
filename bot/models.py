@@ -286,6 +286,24 @@ class CodeFeedback(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
 
+class SkillAssessmentRun(models.Model):
+    """A user-owned, resumable initial skill placement session."""
+    STATUS_CHOICES = (("active", "Active"), ("completed", "Completed"), ("cancelled", "Cancelled"))
+    user = models.ForeignKey(BotUser, on_delete=models.CASCADE, related_name="skill_assessment_runs")
+    session_key = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default="active")
+    current_question = models.PositiveSmallIntegerField(default=0)
+    answers = models.JSONField(default=dict, blank=True)
+    result_summary = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        indexes = [models.Index(fields=("user", "status"), name="bot_assessrun_user_status")]
+        ordering = ("-created_at", "-id")
+
+
 class SkillAssessment(models.Model):
     """One validated observation about a canonical skill in a challenge attempt."""
     SEVERITY_CHOICES = (
@@ -296,10 +314,12 @@ class SkillAssessment(models.Model):
     SOURCE_CHOICES = (
         ("ai", "AI review"),
         ("local", "Local review"),
+        ("assessment", "Placement assessment"),
     )
 
     user = models.ForeignKey(BotUser, on_delete=models.CASCADE, related_name="skill_assessments")
-    challenge = models.ForeignKey(DailyChallenge, on_delete=models.CASCADE, related_name="skill_assessments")
+    challenge = models.ForeignKey(DailyChallenge, on_delete=models.CASCADE, related_name="skill_assessments", null=True, blank=True)
+    assessment_run = models.ForeignKey("bot.SkillAssessmentRun", on_delete=models.CASCADE, related_name="assessments", null=True, blank=True)
     submission_event = models.ForeignKey(
         ProcessedSubmissionEvent,
         on_delete=models.CASCADE,
@@ -311,14 +331,14 @@ class SkillAssessment(models.Model):
     severity = models.CharField(max_length=8, choices=SEVERITY_CHOICES)
     confidence = models.FloatField()
     evidence = models.CharField(max_length=500, blank=True)
-    source = models.CharField(max_length=8, choices=SOURCE_CHOICES, default="ai")
+    source = models.CharField(max_length=10, choices=SOURCE_CHOICES, default="ai")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         constraints = [
             models.UniqueConstraint(
                 fields=("user", "challenge", "skill"),
-                condition=Q(submission_event__isnull=True),
+                condition=Q(submission_event__isnull=True, assessment_run__isnull=True, challenge__isnull=False),
                 name="unique_legacy_skill_assessment",
             ),
             models.UniqueConstraint(
@@ -326,6 +346,8 @@ class SkillAssessment(models.Model):
                 condition=Q(submission_event__isnull=False),
                 name="unique_event_skill_assessment",
             ),
+            models.UniqueConstraint(fields=("assessment_run", "skill"), condition=Q(assessment_run__isnull=False), name="unique_run_skill_assessment"),
+            models.CheckConstraint(condition=Q(assessment_run__isnull=True) | Q(challenge__isnull=True, submission_event__isnull=True), name="skillassessment_run_without_challenge"),
             models.CheckConstraint(condition=Q(confidence__gte=0.0, confidence__lte=1.0), name="skillassessment_confidence_range"),
         ]
         indexes = [

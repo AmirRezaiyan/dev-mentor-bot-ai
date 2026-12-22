@@ -17,6 +17,7 @@ DEBUG_BUTTON = "🛠 دستیار دیباگ"
 ROADMAP_BUTTON = "🧭 مسیر یادگیری"
 SKILLS_BUTTON = "📊 مهارت‌ها و نقاط ضعف"
 CODE_REVIEW_BUTTON = "🧪 بررسی کد"
+ASSESSMENT_BUTTON = "🎯 سنجش مهارت"
 HELP_BUTTON = "❔ راهنما"
 CANCEL_BUTTON = "لغو عملیات"
 BACK_BUTTON = "بازگشت"
@@ -33,6 +34,7 @@ MENU_BUTTONS = frozenset({
     ROADMAP_BUTTON,
     SKILLS_BUTTON,
     CODE_REVIEW_BUTTON,
+    ASSESSMENT_BUTTON,
     HELP_BUTTON,
 })
 
@@ -43,7 +45,8 @@ def main_menu_keyboard() -> ReplyKeyboardMarkup:
             [KeyboardButton(text=DAILY_CHALLENGE_BUTTON), KeyboardButton(text=SUBMIT_SOLUTION_BUTTON)],
             [KeyboardButton(text=PROGRESS_BUTTON), KeyboardButton(text=PROFILE_BUTTON)],
             [KeyboardButton(text=ROADMAP_BUTTON)],
-            [KeyboardButton(text=SKILLS_BUTTON), KeyboardButton(text=CODE_REVIEW_BUTTON)],
+            [KeyboardButton(text=SKILLS_BUTTON)],
+            [KeyboardButton(text=ASSESSMENT_BUTTON), KeyboardButton(text=CODE_REVIEW_BUTTON)],
             [KeyboardButton(text=ADVICE_BUTTON), KeyboardButton(text=GITHUB_BUTTON)],
             [KeyboardButton(text=DEBUG_BUTTON), KeyboardButton(text=HELP_BUTTON)],
         ],
@@ -250,3 +253,21 @@ def hint_stage_keyboard(level: int) -> InlineKeyboardMarkup:
             [InlineKeyboardButton(text="🏠 منوی اصلی", callback_data="nav:menu")],
         ]
     )
+
+ 
+def skill_assessment_keyboard(session_key: str, question: dict) -> InlineKeyboardMarkup:
+    rows = []
+    options = question.get("options", {})
+    index = question.get("index")
+    for key in ("a", "b", "c", "d"):
+        if key in options:
+            rows.append([
+                InlineKeyboardButton(
+                    text=f"{key.upper()}) {options[key]}"[:60],
+                    callback_data=f"assess:{session_key}:{index}:{key}",
+                )
+            ])
+    rows.append([
+        InlineKeyboardButton(text="لغو آزمون", callback_data=f"assess:cancel:{session_key}")
+    ])
+    return InlineKeyboardMarkup(inline_keyboard=rows)

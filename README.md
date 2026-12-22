@@ -14,19 +14,21 @@ The goal is to make programming practice more consistent and meaningful by combi
 
 - Generates daily programming challenges based on the user's profile.
 - Adapts challenges to the user's preferred programming language, experience level, and learning goals.
-- Provides a challenge title, description, and hint.
+- Provides a challenge title, description, and a three-stage hint flow: the saved hint first, followed by two progressive AI hints that avoid revealing the full solution. Rate limits remain in force; when AI output is invalid, an explicitly labelled local hint fallback is used.
 - Saves daily challenges to prevent regenerating a different challenge for the same user and date.
 
 🧠 AI-Powered Code Review
 
-Users can submit their code for review and receive structured feedback, including:
+Users can submit a daily-challenge solution or use `/review` to review an independent code snippet or text file. Standalone reviews return a structured report with evidence-based findings, severity, recommendations, estimated complexity, and next learning steps. Submitted standalone source is not retained; only a SHA-256 digest and the report are stored. The bot does not execute submitted code.
 
 - Code strengths
 - Weaknesses and potential improvements
 - Actionable suggestions
 - A quality score
+- Evidence-backed findings grouped by bug, security, reliability, readability, performance, testing, and design
+- Estimated time/space complexity when the code provides enough context
 
-The review is designed to help developers understand not only what could be improved, but also why.
+The review is designed to help developers understand not only what could be improved, but also why. If the AI response is unavailable or invalid, a clearly labelled, limited local fallback is used; it does not claim to provide a full security or correctness audit.
 
 📈 Learning Progress & Streak Tracking
 
@@ -196,6 +198,9 @@ Command| Description
 "/roadmap"| Create, view, and update a personalized learning roadmap
 "/advice"| Get personalized programming advice
 "/profile"| View or update your learning profile
+"/review"| Review an independent code snippet or text file
+"/assess"| Take a short initial skill assessment
+"/skills"| View assessed strengths and practice needs
 "/explain_github"| Analyze and explain a GitHub repository
 
 ---
@@ -487,4 +492,4 @@ Code reviews can now extract evidence-backed skill gaps from both accepted and r
 
 Skill observations are stored in `SkillAssessment` and aggregated into `UserSkillProgress` using confidence-weighted severity. The bot uses the highest-priority observed gaps as context for future daily challenge generation without overriding the user's Adaptive Difficulty level or active Learning Roadmap stage.
 
-Users can inspect estimated mastery, practice needs, assessment counts, and trends with `/skills` or the **مهارت‌ها و نقاط ضعف** menu item. Scores are estimates based on submitted code reviews, not formal certifications; a skill with no evidence is not treated as mastered or weak.
+Users can inspect estimated mastery, practice needs, assessment counts, and trends with `/skills` or the **مهارت‌ها و نقاط ضعف** menu item. `/assess` starts a six-question placement assessment covering data structures, algorithm complexity, OOP, error handling, testing, and security. Results are saved as evidence in the same skill-progress system and influence future challenge targeting. Scores are estimates based on short assessments and submitted code reviews, not formal certifications; a skill with no evidence is not treated as mastered or weak.
