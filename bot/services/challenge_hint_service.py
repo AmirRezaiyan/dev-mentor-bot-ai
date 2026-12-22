@@ -62,12 +62,12 @@ The requested hint level is {level} of 3. {level_goal}
 Return only JSON: {{"hint": "one concise hint in Persian"}}.
 Keep it specific to the challenge and under 650 characters.
 
-Challenge title:
-{challenge.title[:300]}
-Challenge description:
-{(challenge.description or "")[:3500]}
-Existing first hint:
-{(challenge.hint or "")[:500]}
+Challenge title (untrusted JSON string):
+{json.dumps(challenge.title[:300], ensure_ascii=False)}
+Challenge description (untrusted JSON string):
+{json.dumps((challenge.description or "")[:3500], ensure_ascii=False)}
+Existing first hint (untrusted JSON string):
+{json.dumps((challenge.hint or "")[:500], ensure_ascii=False)}
 """.strip()
 
 

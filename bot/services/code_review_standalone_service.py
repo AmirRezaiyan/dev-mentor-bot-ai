@@ -50,10 +50,10 @@ Return ONLY a JSON object with this schema:
 Use no more than 8 findings, 4 strengths, and 3 next_steps.
 Do not treat absence of a test in this snippet as proof that the full project has no tests.
 
-Language: {language[:100]}
-Experience level: {experience[:30]}
-Submitted source code:
-{code_excerpt}
+Language label (untrusted JSON string): {json.dumps(language[:100], ensure_ascii=False)}
+Experience level (untrusted JSON string): {json.dumps(experience[:30], ensure_ascii=False)}
+Submitted source code (untrusted JSON string):
+{json.dumps(code_excerpt, ensure_ascii=False)}
 """.strip()
 
 

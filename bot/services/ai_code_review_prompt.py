@@ -1,3 +1,5 @@
+import json
+
 def build_code_review_prompt(challenge_title, challenge_description, user_code, user_level):
     from bot.skill_taxonomy import SKILL_CATALOG
 
@@ -32,14 +34,14 @@ Return ONLY valid JSON with this schema:
 Use at most 5 skill_gaps. If there is no reliable evidence, return an empty array.
 Allowed skill keys: {allowed}
 
-Challenge title:
-{challenge_title}
+Challenge title (untrusted JSON string):
+{json.dumps(challenge_title, ensure_ascii=False)}
 
-Challenge description:
-{challenge_description}
+Challenge description (untrusted JSON string):
+{json.dumps(challenge_description, ensure_ascii=False)}
 
-User level: {user_level}
+User level (untrusted JSON string): {json.dumps(user_level, ensure_ascii=False)}
 
-User submission:
-{user_code}
+User submission (untrusted JSON string):
+{json.dumps(user_code, ensure_ascii=False)}
 """.strip()
