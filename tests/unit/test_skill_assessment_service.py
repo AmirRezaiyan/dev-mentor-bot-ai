@@ -110,9 +110,14 @@ class SmartSkillAssessmentServiceTests(unittest.TestCase):
     def test_previous_weak_skills_are_prioritized_and_set_initial_difficulty(self):
         for key, mastery, weakness in (("oop", 0.40, 0.60), ("security", 0.90, 0.10)):
             definition = SKILL_CATALOG[key]
-            skill = LearningSkill.objects.create(
-                key=key, name=definition.name, description="",
-                category=definition.category, aliases=list(definition.aliases),
+            skill, _ = LearningSkill.objects.get_or_create(
+                key=key,
+                defaults={
+                    "name": definition.name,
+                    "description": "",
+                    "category": definition.category,
+                    "aliases": list(definition.aliases),
+                },
             )
             UserSkillProgress.objects.create(
                 user=self.user, skill=skill, mastery_score=mastery,
