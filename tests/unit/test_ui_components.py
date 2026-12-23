@@ -256,5 +256,40 @@ class UIComponentTests(unittest.TestCase):
         self.assertEqual(result.count("<i>"), result.count("</i>"))
 
 
+    def test_smart_assessment_messages_include_question_difficulty_and_per_skill_score(self):
+        from bot.ui.messages import format_skill_assessment_question, format_skill_assessment_result
+
+        question = format_skill_assessment_question({
+            "prompt": "Choose the best structure.",
+            "skill_name": "data structures",
+            "index": 4,
+            "total": 12,
+            "difficulty": "hard",
+        })
+        result = format_skill_assessment_result({
+            "correct": 9,
+            "total": 12,
+            "adaptive": True,
+            "skills": [{
+                "name": "<Python>",
+                "correct": False,
+                "correct_count": 1,
+                "total": 2,
+                "level": "developing",
+                "highest_difficulty_label": "پیشرفته",
+                "recommendation": "<practice>",
+                "explanation": "<evidence>",
+            }],
+        })
+        self.assertIn("پرسش ۵ از ۱۲", question)
+        self.assertIn("سطح سؤال: پیشرفته", question)
+        self.assertIn("&lt;Python&gt;", result)
+        self.assertIn("در حال یادگیری", result)
+        self.assertIn("۱/۲", result)
+        self.assertNotIn("<practice>", result)
+        self.assertNotIn("<evidence>", result)
+        self.assertLess(len(result), MAX_MESSAGE_LENGTH)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -51,8 +51,8 @@ async def start_skill_assessment(message: Message, state: FSMContext):
         return
     question = session["question"]
     await message.answer(
-        "<b>🎯 سنجش اولیهٔ مهارت</b>\n\n"
-        "۶ پرسش کوتاه داریم. نتیجه یک تخمین اولیه برای تنظیم تمرین‌هاست، نه گواهی مهارت.\n\n"
+        "<b>🎯 سنجش هوشمند مهارت</b>\n\n"
+        "۱۲ پرسش کوتاه در ۶ مهارت داریم. ترتیب مباحث با سابقهٔ یادگیری‌ات تنظیم می‌شود و سؤال دوم هر مهارت بر اساس پاسخ اول آسان‌تر یا دشوارتر خواهد شد. نتیجه تخمینی است، نه گواهی مهارت.\n\n"
         + format_skill_assessment_question(question),
         parse_mode="HTML",
         reply_markup=skill_assessment_keyboard(session["session_key"], question),

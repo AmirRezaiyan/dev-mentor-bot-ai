@@ -199,7 +199,7 @@ Command| Description
 "/advice"| Get personalized programming advice
 "/profile"| View or update your learning profile
 "/review"| Review an independent code snippet or text file
-"/assess"| Take a short initial skill assessment
+"/assess"| Take the adaptive Smart Skill Assessment
 "/skills"| View assessed strengths and practice needs
 "/explain_github"| Analyze and explain a GitHub repository
 
@@ -492,4 +492,4 @@ Code reviews can now extract evidence-backed skill gaps from both accepted and r
 
 Skill observations are stored in `SkillAssessment` and aggregated into `UserSkillProgress` using confidence-weighted severity. The bot uses the highest-priority observed gaps as context for future daily challenge generation without overriding the user's Adaptive Difficulty level or active Learning Roadmap stage.
 
-Users can inspect estimated mastery, practice needs, assessment counts, and trends with `/skills` or the **مهارت‌ها و نقاط ضعف** menu item. `/assess` starts a six-question placement assessment covering data structures, algorithm complexity, OOP, error handling, testing, and security. Results are saved as evidence in the same skill-progress system and influence future challenge targeting. Scores are estimates based on short assessments and submitted code reviews, not formal certifications; a skill with no evidence is not treated as mastered or weak.
+Users can inspect estimated mastery, practice needs, assessment counts, and trends with `/skills` or the **مهارت‌ها و نقاط ضعف** menu item. `/assess` starts the Smart Skill Assessment: a 12-question adaptive placement across data structures, algorithm complexity, OOP, error handling, testing, and security. Previous skill evidence determines which topics are assessed first and the starting difficulty; the second question for each skill becomes easier or harder based on the first answer. A curated three-level question bank keeps assessment content deterministic and does not require an additional AI request. Per-skill results are saved into the same skill-progress system and influence future challenge targeting. The migration cancels any in-progress Phase 1 six-question session because its saved question format is different; completed assessment history and skill observations remain intact. Users can immediately start a new Smart Skill Assessment. Scores are estimates based on short assessments and submitted code reviews, not formal certifications; a skill with no evidence is not treated as mastered or weak.

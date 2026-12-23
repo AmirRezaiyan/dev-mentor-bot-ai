@@ -10,7 +10,7 @@ async def set_bot_commands(bot: Bot):
         BotCommand(command="roadmap", description="مشاهده و مدیریت مسیر یادگیری"),
         BotCommand(command="skills", description="مشاهده مهارت‌ها و نقاط نیازمند تمرین"),
         BotCommand(command="review", description="بررسی مستقل کد ارسالی"),
-        BotCommand(command="assess", description="سنجش اولیه مهارت‌های برنامه‌نویسی"),
+        BotCommand(command="assess", description="سنجش هوشمند و تطبیقی مهارت‌ها"),
         BotCommand(command="cancel", description="لغو عملیات جاری"),
         BotCommand(command="advice", description="دریافت راهنمایی و منتورینگ"),
         BotCommand(command="profile", description="مشاهده یا ویرایش پروفایل"),

@@ -287,12 +287,13 @@ class CodeFeedback(models.Model):
 
 
 class SkillAssessmentRun(models.Model):
-    """A user-owned, resumable initial skill placement session."""
+    """A user-owned, resumable adaptive skill placement session."""
     STATUS_CHOICES = (("active", "Active"), ("completed", "Completed"), ("cancelled", "Cancelled"))
     user = models.ForeignKey(BotUser, on_delete=models.CASCADE, related_name="skill_assessment_runs")
     session_key = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     status = models.CharField(max_length=12, choices=STATUS_CHOICES, default="active")
     current_question = models.PositiveSmallIntegerField(default=0)
+    question_plan = models.JSONField(default=list, blank=True)
     answers = models.JSONField(default=dict, blank=True)
     result_summary = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)

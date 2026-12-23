@@ -1,14 +1,15 @@
 import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from asgiref.sync import sync_to_async
 from tests import support
 from bot.handlers import skill_assessment
 from bot.models import BotUser, SkillAssessmentRun
-from bot.skill_assessment_bank import QUESTIONS
+from bot.skill_assessment_bank import QUESTIONS_BY_ID
 from bot.services.skill_assessment_service import (
+    TOTAL_QUESTIONS,
     answer_skill_assessment_sync,
     start_skill_assessment_sync,
 )
@@ -52,7 +53,7 @@ class SkillAssessmentHandlerTests(unittest.IsolatedAsyncioTestCase):
             telegram_id=960000000 + uuid4().int % 100000000
         )
 
-    async def test_start_clears_existing_input_state_after_claim_cleanup(self):
+    async def test_start_explains_adaptive_twelve_question_assessment(self):
         state = FakeState()
         message = FakeMessage(self.user.telegram_id)
         cleanup = patch.object(
@@ -65,7 +66,8 @@ class SkillAssessmentHandlerTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertTrue(state.cleared)
         self.assertEqual(len(message.answers), 1)
-        self.assertIn("پرسش ۱ از ۶", message.answers[0][0])
+        self.assertIn("پرسش ۱ از ۱۲", message.answers[0][0])
+        self.assertIn("سؤال دوم هر مهارت", message.answers[0][0])
         self.assertEqual(
             await sync_to_async(SkillAssessmentRun.objects.filter(user=self.user, status="active").count)(),
             1,
@@ -84,31 +86,45 @@ class SkillAssessmentHandlerTests(unittest.IsolatedAsyncioTestCase):
         start.assert_not_called()
         self.assertIn("رزرو ارسال قبلی", message.answers[0][0])
 
-    async def test_final_callback_shows_completion_not_already_completed_notice(self):
+    async def test_final_callback_shows_adaptive_assessment_completion(self):
         session = await sync_to_async(start_skill_assessment_sync)(self.user.telegram_id)
         key = session["session_key"]
-        for index, question in enumerate(QUESTIONS[:-1]):
-            await sync_to_async(answer_skill_assessment_sync)(
-                self.user.telegram_id, key, index, question["correct"]
-            )
 
+        def answer_first_eleven():
+            for _ in range(TOTAL_QUESTIONS - 1):
+                run = SkillAssessmentRun.objects.get(session_key=UUID(hex=key))
+                position = run.current_question
+                plan_item = run.question_plan[position // 2]
+                qid = plan_item["initial_question_id"] if position % 2 == 0 else plan_item["followup_question_id"]
+                question = QUESTIONS_BY_ID[qid]
+                answer_skill_assessment_sync(
+                    self.user.telegram_id, key, position, question["correct"]
+                )
+            run = SkillAssessmentRun.objects.get(session_key=UUID(hex=key))
+            plan_item = run.question_plan[run.current_question // 2]
+            question_id = plan_item["followup_question_id"]
+            return run.current_question, QUESTIONS_BY_ID[question_id]["correct"]
+
+        final_index, final_answer = await sync_to_async(answer_first_eleven)()
         message = FakeMessage(self.user.telegram_id)
         query = FakeCallback(
             self.user.telegram_id,
             message,
-            f"assess:{key}:{len(QUESTIONS) - 1}:{QUESTIONS[-1]['correct']}",
+            f"assess:{key}:{final_index}:{final_answer}",
         )
         await skill_assessment.skill_assessment_callback(query)
 
         self.assertEqual(query.answers, [(None, {})])
-        self.assertIn("سنجش اولیه کامل شد", message.answers[0][0])
+        self.assertIn("سنجش هوشمند مهارت کامل شد", message.answers[0][0])
         self.assertNotIn("قبلاً تکمیل", message.answers[0][0])
 
     async def test_cancel_command_cancels_only_the_calling_users_session(self):
         session = await sync_to_async(start_skill_assessment_sync)(self.user.telegram_id)
         message = FakeMessage(self.user.telegram_id)
         await skill_assessment.cancel_active_assessment_command(message)
-        run = await sync_to_async(SkillAssessmentRun.objects.get)(session_key=__import__("uuid").UUID(hex=session["session_key"]))
+        run = await sync_to_async(SkillAssessmentRun.objects.get)(
+            session_key=UUID(hex=session["session_key"])
+        )
         self.assertEqual(run.status, "cancelled")
         self.assertIn("سنجش مهارت لغو شد", message.answers[0][0])
 

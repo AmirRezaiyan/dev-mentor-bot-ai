@@ -320,33 +320,45 @@ def format_skill_assessment_question(question: Mapping[str, Any]) -> str:
     prompt = escape_html(question.get("prompt") or "پرسش ارزیابی", 700)
     skill = escape_html(question.get("skill_name") or "مهارت", 100)
     index = question.get("index", 0)
-    total = question.get("total", 6)
+    total = question.get("total", 12)
     current_label = _persian_digits(int(index) + 1)
     total_label = _persian_digits(int(total))
+    difficulty_labels = {"easy": "آسان", "medium": "متوسط", "hard": "پیشرفته"}
+    difficulty = difficulty_labels.get(question.get("difficulty"), "متوسط")
     return (
         f"<b>پرسش {current_label} از {total_label}</b>\n"
-        f"مهارت: {skill}\n\n{prompt}"
+        f"مهارت: {skill}  |  سطح سؤال: {difficulty}\n\n{prompt}"
     )
 
 
 def format_skill_assessment_result(summary: Mapping[str, Any]) -> str:
-    total = max(0, min(20, int(summary.get("total", 0))))
+    total = max(0, min(40, int(summary.get("total", 0))))
     correct = max(0, min(total, int(summary.get("correct", 0))))
+    level_labels = {
+        "strong": "تسلط خوب",
+        "developing": "در حال یادگیری",
+        "needs_practice": "نیازمند تمرین",
+    }
     rows = []
     for item in summary.get("skills", [])[:6]:
         if not isinstance(item, Mapping):
             continue
         name = escape_html(item.get("name") or item.get("skill") or "مهارت", 120)
-        recommendation = escape_html(item.get("recommendation") or "", 150)
-        explanation = escape_html(item.get("explanation") or "", 150)
-        state = "پاسخ درست" if item.get("correct") else "نیازمند تمرین"
+        recommendation = escape_html(item.get("recommendation") or "", 170)
+        explanation = escape_html(item.get("explanation") or "", 220)
+        level = level_labels.get(item.get("level"), "نیازمند تمرین")
+        skill_correct = max(0, min(2, int(item.get("correct_count", 0))))
+        difficulty = escape_html(item.get("highest_difficulty_label") or "—", 40)
         detail = f"\nتوضیح: {explanation}" if explanation else ""
-        rows.append(f"<b>{name}</b> — {state}\n{recommendation}{detail}")
+        rows.append(
+            f"<b>{name}</b> — {level} ({_persian_digits(skill_correct)}/۲)\n"
+            f"بالاترین سطح: {difficulty}\n{recommendation}{detail}"
+        )
     details = "\n\n".join(rows) if rows else "جزئیات مهارت در دسترس نیست."
     return (
-        "<b>✅ سنجش اولیه کامل شد</b>\n\n"
+        "<b>✅ سنجش هوشمند مهارت کامل شد</b>\n\n"
         f"پاسخ درست: <b>{_persian_digits(correct)} از {_persian_digits(total)}</b>\n\n"
         f"{details}\n\n"
-        "<i>این نتیجه تخمین اولیه بر اساس چند پرسش است، نه مدرک یا ارزیابی جامع. "
-        "با ارسال کد و تمرین‌های بیشتر، تخمین مهارت‌ها دقیق‌تر می‌شود.</i>"
+        "<i>ترتیب مهارت‌ها با توجه به سابقهٔ ضعف‌ها تنظیم شد و سطح سؤال دوم بر اساس پاسخ اول تغییر کرد. "
+        "این نتیجه یک تخمین آموزشی است، نه گواهی یا ارزیابی جامع.</i>"
     )
