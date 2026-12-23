@@ -30,6 +30,7 @@ class FakeMessage:
     def __init__(self, user_id):
         self.from_user = SimpleNamespace(id=user_id)
         self.answers = []
+        self.edit_reply_markup = AsyncMock()
 
     async def answer(self, text, **kwargs):
         self.answers.append((text, kwargs))
@@ -117,6 +118,35 @@ class SkillAssessmentHandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(query.answers, [(None, {})])
         self.assertIn("سنجش هوشمند مهارت کامل شد", message.answers[0][0])
         self.assertNotIn("قبلاً تکمیل", message.answers[0][0])
+        message.edit_reply_markup.assert_awaited_once_with(reply_markup=None)
+
+        # Repeated taps on the old final-question buttons cannot resend the result.
+        await skill_assessment.skill_assessment_callback(query)
+        self.assertEqual(len(message.answers), 1)
+        self.assertEqual(query.answers[-1][0], "این آزمون قبلاً تکمیل شده است.")
+        self.assertEqual(message.edit_reply_markup.await_count, 2)
+
+    async def test_stale_question_callback_does_not_duplicate_the_current_question(self):
+        session = await sync_to_async(start_skill_assessment_sync)(self.user.telegram_id)
+        key = session["session_key"]
+        question = QUESTIONS_BY_ID[session["question"]["question_id"]]
+        message = FakeMessage(self.user.telegram_id)
+        query = FakeCallback(
+            self.user.telegram_id,
+            message,
+            f"assess:{key}:0:{question['correct']}",
+        )
+
+        await skill_assessment.skill_assessment_callback(query)
+        self.assertEqual(len(message.answers), 1)
+        self.assertEqual(query.answers, [(None, {})])
+
+        # The same callback is stale now. It is acknowledged and disabled, but
+        # the already-delivered next question is not sent a second time.
+        await skill_assessment.skill_assessment_callback(query)
+        self.assertEqual(len(message.answers), 1)
+        self.assertEqual(query.answers[-1][0], "این پرسش قبلاً پاسخ داده شده است.")
+        self.assertEqual(message.edit_reply_markup.await_count, 2)
 
     async def test_cancel_command_cancels_only_the_calling_users_session(self):
         session = await sync_to_async(start_skill_assessment_sync)(self.user.telegram_id)
