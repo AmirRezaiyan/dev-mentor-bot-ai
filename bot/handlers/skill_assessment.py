@@ -8,7 +8,6 @@ from asgiref.sync import sync_to_async
 from bot.models import BotUser
 from bot.services.skill_assessment_service import (
     answer_skill_assessment_sync,
-    cancel_skill_assessment_sync,
     start_skill_assessment_sync,
 )
 from bot.services.skill_review_service import cancel_latest_skill_session_sync

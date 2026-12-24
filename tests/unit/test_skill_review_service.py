@@ -9,6 +9,7 @@ from bot.models import BotUser, LearningSkill, SkillAssessmentRun, SkillReviewRu
 from bot.skill_assessment_bank import QUESTIONS_BY_ID
 from bot.services.skill_assessment_service import start_skill_assessment_sync
 from bot.services.skill_review_service import (
+    _next_review_schedule,
     answer_skill_review_sync,
     cancel_latest_skill_session_sync,
     cancel_skill_review_sync,
@@ -202,8 +203,13 @@ class SkillReviewServiceTests(unittest.TestCase):
 
     def test_generic_cancel_targets_only_the_most_recent_active_skill_session(self):
         assessment = start_skill_assessment_sync(self.user.telegram_id)
+        assessment_run = SkillAssessmentRun.objects.get(session_key=UUID(hex=assessment["session_key"]))
         self._progress("testing")
         review = start_skill_review_sync(self.user.telegram_id)
+        review_run = SkillReviewRun.objects.get(session_key=UUID(hex=review["session_key"]))
+        SkillReviewRun.objects.filter(pk=review_run.pk).update(
+            created_at=assessment_run.created_at + timedelta(seconds=1)
+        )
 
         cancelled = cancel_latest_skill_session_sync(self.user.telegram_id)
 
@@ -220,7 +226,12 @@ class SkillReviewServiceTests(unittest.TestCase):
     def test_generic_cancel_falls_back_to_assessment_when_it_is_newer(self):
         self._progress("testing")
         review = start_skill_review_sync(self.user.telegram_id)
+        review_run = SkillReviewRun.objects.get(session_key=UUID(hex=review["session_key"]))
         assessment = start_skill_assessment_sync(self.user.telegram_id)
+        assessment_run = SkillAssessmentRun.objects.get(session_key=UUID(hex=assessment["session_key"]))
+        SkillAssessmentRun.objects.filter(pk=assessment_run.pk).update(
+            created_at=review_run.created_at + timedelta(seconds=1)
+        )
 
         cancelled = cancel_latest_skill_session_sync(self.user.telegram_id)
 
@@ -233,6 +244,18 @@ class SkillReviewServiceTests(unittest.TestCase):
             SkillReviewRun.objects.get(session_key=UUID(hex=review["session_key"])).status,
             "active",
         )
+
+    def test_review_interval_and_ease_factor_are_bounded(self):
+        progress = self._progress(interval=365, repetitions=20, ease=3.0)
+        _next_review_schedule(progress, correct=True, now=timezone.now())
+        self.assertEqual(progress.review_interval_days, 365)
+        self.assertEqual(progress.review_ease_factor, 3.0)
+
+        progress.review_ease_factor = 1.3
+        _next_review_schedule(progress, correct=False, now=timezone.now())
+        self.assertEqual(progress.review_interval_days, 1)
+        self.assertEqual(progress.review_repetitions, 0)
+        self.assertEqual(progress.review_ease_factor, 1.3)
 
 
 if __name__ == "__main__":

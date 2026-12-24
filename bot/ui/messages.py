@@ -1,8 +1,9 @@
 import html
 import math
-from django.utils import timezone
 from collections.abc import Iterable, Mapping
 from typing import Any
+
+from django.utils import timezone
 
 from bot.onboarding_data import INCOME_CLARIFICATIONS
 from bot.skill_assessment_bank import SKILL_KEYS

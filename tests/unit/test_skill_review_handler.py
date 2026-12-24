@@ -8,7 +8,7 @@ from asgiref.sync import sync_to_async
 from django.utils import timezone
 
 from tests import support
-from bot.handlers import skill_review
+from bot.handlers import skill_assessment, skill_review
 from bot.models import BotUser, LearningSkill, SkillReviewRun, UserSkillProgress
 from bot.skill_assessment_bank import QUESTIONS_BY_ID
 from bot.skill_taxonomy import SKILL_CATALOG
@@ -89,6 +89,17 @@ class SkillReviewHandlerTests(unittest.IsolatedAsyncioTestCase):
         await skill_review.skill_review_callback(query)
         self.assertEqual(len(message.answers), 1)
         self.assertEqual(query.answers[-1][0], "این مرور قبلاً تکمیل شده است.")
+
+    async def test_generic_cancel_command_cancels_active_review_session(self):
+        from bot.services.skill_review_service import start_skill_review_sync
+        session = await sync_to_async(start_skill_review_sync)(self.user.telegram_id)
+        message = FakeMessage(self.user.telegram_id)
+
+        await skill_assessment.cancel_active_assessment_command(message)
+
+        run = await sync_to_async(SkillReviewRun.objects.get)(session_key=UUID(hex=session["session_key"]))
+        self.assertEqual(run.status, "cancelled")
+        self.assertIn("مرور مهارت‌ها لغو شد", message.answers[0][0])
 
     async def test_cancel_button_cancels_the_session(self):
         from bot.services.skill_review_service import start_skill_review_sync
