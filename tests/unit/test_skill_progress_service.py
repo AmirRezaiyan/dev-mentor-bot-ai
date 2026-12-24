@@ -160,10 +160,27 @@ class SkillProgressServiceTests(TestCase):
         before = timezone.now()
         record_skill_assessments_sync(self.user.pk, self.challenge.pk, improved, submission_event_id=event.pk)
         progress.refresh_from_db()
-        self.assertEqual(progress.review_interval_days, 6)
+        # The newest observation is low severity, but the aggregated history
+        # still indicates moderate weakness, so the first review remains 3 days away.
+        self.assertAlmostEqual(progress.weakness_score, 0.4725)
+        self.assertEqual(progress.review_interval_days, 3)
         self.assertEqual(progress.review_repetitions, 0)
         self.assertAlmostEqual(progress.review_ease_factor, 2.5)
-        self.assertGreaterEqual(progress.next_review_at, before + timedelta(days=6))
+        self.assertGreaterEqual(progress.next_review_at, before + timedelta(days=3))
+
+    def test_initial_review_interval_uses_aggregate_weakness_boundaries(self):
+        from bot.services.skill_progress_service import _initial_review_interval
+        cases = (
+            (0.80, 1),
+            (0.55, 1),
+            (0.5499, 3),
+            (0.25, 3),
+            (0.2499, 6),
+            (0.0, 6),
+        )
+        for weakness, expected_days in cases:
+            with self.subTest(weakness=weakness):
+                self.assertEqual(_initial_review_interval(weakness), expected_days)
 
 
 if __name__ == "__main__":

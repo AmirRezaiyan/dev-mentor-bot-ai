@@ -15,6 +15,15 @@ from bot.models import (
 from bot.skill_taxonomy import SKILL_CATALOG
 
 
+def _initial_review_interval(weakness_score: float) -> int:
+    """Use aggregated weakness, not the most recent individual severity."""
+    if weakness_score >= 0.55:
+        return 1
+    if weakness_score >= 0.25:
+        return 3
+    return 6
+
+
 _SEVERITY_PENALTY = {"low": 0.25, "medium": 0.5, "high": 0.8}
 
 
@@ -153,7 +162,7 @@ def record_skill_assessments_sync(
         progress.trend = _trend_for(observations)
         progress.last_assessed_at = assessments[0].created_at
         # New diagnostic evidence restarts the review schedule for this skill.
-        initial_interval = {"high": 1, "medium": 3, "low": 6}[assessments[0].severity]
+        initial_interval = _initial_review_interval(progress.weakness_score)
         progress.review_interval_days = initial_interval
         progress.review_repetitions = 0
         progress.review_ease_factor = 2.5
