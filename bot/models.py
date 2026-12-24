@@ -309,6 +309,29 @@ class SkillAssessmentRun(models.Model):
         ordering = ("-created_at", "-id")
 
 
+class SkillReviewRun(models.Model):
+    """A resumable queue of due spaced-repetition questions for one user."""
+    STATUS_CHOICES = (("active", "Active"), ("completed", "Completed"), ("cancelled", "Cancelled"))
+    user = models.ForeignKey(BotUser, on_delete=models.CASCADE, related_name="skill_review_runs")
+    session_key = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default="active")
+    current_review = models.PositiveSmallIntegerField(default=0)
+    review_plan = models.JSONField(default=list, blank=True)
+    answers = models.JSONField(default=dict, blank=True)
+    result_summary = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("user",), condition=Q(status="active"), name="unique_active_skill_review"),
+            models.CheckConstraint(condition=Q(status__in=("active", "completed", "cancelled")), name="skillreviewrun_valid_status"),
+        ]
+        indexes = [models.Index(fields=("user", "status"), name="bot_skillreview_user_status")]
+        ordering = ("-created_at", "-id")
+
+
 class SkillAssessment(models.Model):
     """One validated observation about a canonical skill in a challenge attempt."""
     SEVERITY_CHOICES = (
@@ -376,6 +399,12 @@ class UserSkillProgress(models.Model):
     assessment_count = models.PositiveIntegerField(default=0)
     trend = models.CharField(max_length=10, choices=TREND_CHOICES, default="stable")
     last_assessed_at = models.DateTimeField(null=True, blank=True)
+    review_interval_days = models.PositiveSmallIntegerField(default=0)
+    review_repetitions = models.PositiveSmallIntegerField(default=0)
+    review_ease_factor = models.FloatField(default=2.5)
+    next_review_at = models.DateTimeField(null=True, blank=True)
+    last_reviewed_at = models.DateTimeField(null=True, blank=True)
+    last_review_question_id = models.CharField(max_length=100, blank=True, default="")
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -383,8 +412,12 @@ class UserSkillProgress(models.Model):
             models.UniqueConstraint(fields=("user", "skill"), name="unique_user_skill_progress"),
             models.CheckConstraint(condition=Q(mastery_score__gte=0.0, mastery_score__lte=1.0), name="userskillprogress_mastery_range"),
             models.CheckConstraint(condition=Q(weakness_score__gte=0.0, weakness_score__lte=1.0), name="userskillprogress_weakness_range"),
+            models.CheckConstraint(condition=Q(review_ease_factor__gte=1.3, review_ease_factor__lte=3.0), name="userskill_review_ease_range"),
         ]
-        indexes = [models.Index(fields=("user", "weakness_score"), name="bot_userski_user_weakness")]
+        indexes = [
+            models.Index(fields=("user", "weakness_score"), name="bot_userski_user_weakness"),
+            models.Index(fields=("user", "next_review_at"), name="bot_userski_user_reviewdue"),
+        ]
 
 
 class StandaloneCodeReview(models.Model):

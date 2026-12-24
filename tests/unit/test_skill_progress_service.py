@@ -144,6 +144,27 @@ class SkillProgressServiceTests(TestCase):
         self.assertEqual(record_skill_assessments_sync(self.user.pk, self.challenge.pk, None), 0)
         self.assertEqual(SkillAssessment.objects.filter(user=self.user).count(), 0)
 
+    def test_new_skill_evidence_initializes_and_resets_spaced_review_schedule(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        gaps = [{"skill": "testing", "severity": "high", "confidence": 0.9, "evidence": "Needs practice"}]
+        record_skill_assessments_sync(self.user.pk, self.challenge.pk, gaps)
+        progress = UserSkillProgress.objects.get(user=self.user, skill__key="testing")
+        self.assertEqual(progress.review_interval_days, 1)
+        self.assertEqual(progress.review_repetitions, 0)
+        self.assertAlmostEqual(progress.review_ease_factor, 2.5)
+        self.assertGreater(progress.next_review_at, timezone.now())
+
+        event = self._event(20, was_successful=True)
+        improved = [{"skill": "testing", "severity": "low", "confidence": 0.9, "evidence": "Improved evidence"}]
+        before = timezone.now()
+        record_skill_assessments_sync(self.user.pk, self.challenge.pk, improved, submission_event_id=event.pk)
+        progress.refresh_from_db()
+        self.assertEqual(progress.review_interval_days, 6)
+        self.assertEqual(progress.review_repetitions, 0)
+        self.assertAlmostEqual(progress.review_ease_factor, 2.5)
+        self.assertGreaterEqual(progress.next_review_at, before + timedelta(days=6))
+
 
 if __name__ == "__main__":
     import unittest

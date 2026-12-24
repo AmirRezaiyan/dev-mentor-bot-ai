@@ -1,8 +1,10 @@
 """Persistence and aggregation for evidence-based per-skill progress."""
 
 import math
+from datetime import timedelta
 
 from django.db import IntegrityError, transaction
+from django.utils import timezone
 
 from bot.models import (
     LearningSkill,
@@ -150,9 +152,18 @@ def record_skill_assessments_sync(
         progress.assessment_count = SkillAssessment.objects.filter(user_id=user_id, skill=skill).count()
         progress.trend = _trend_for(observations)
         progress.last_assessed_at = assessments[0].created_at
+        # New diagnostic evidence restarts the review schedule for this skill.
+        initial_interval = {"high": 1, "medium": 3, "low": 6}[assessments[0].severity]
+        progress.review_interval_days = initial_interval
+        progress.review_repetitions = 0
+        progress.review_ease_factor = 2.5
+        progress.next_review_at = timezone.now() + timedelta(days=initial_interval)
+        progress.last_review_question_id = ""
         progress.save(update_fields=(
             "mastery_score", "weakness_score", "assessment_count",
-            "trend", "last_assessed_at", "updated_at",
+            "trend", "last_assessed_at", "review_interval_days",
+            "review_repetitions", "review_ease_factor", "next_review_at",
+            "last_review_question_id", "updated_at",
         ))
     return len(created)
 

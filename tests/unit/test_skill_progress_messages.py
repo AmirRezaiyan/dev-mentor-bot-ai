@@ -1,5 +1,7 @@
+from datetime import timedelta
 from types import SimpleNamespace
 import unittest
+from django.utils import timezone
 
 from bot.ui.messages import format_skill_progress
 
@@ -26,6 +28,14 @@ class SkillProgressMessageTests(unittest.TestCase):
         self.assertIn("در حال بهبود", message)
         self.assertIn("\n", message)
         self.assertNotIn("\\n", message)
+
+    def test_progress_includes_spaced_review_status(self):
+        item = SimpleNamespace(
+            skill=SimpleNamespace(name="Testing"), mastery_score=0.6, weakness_score=0.4,
+            trend="stable", assessment_count=2, next_review_at=timezone.now() - timedelta(minutes=1),
+        )
+        message = format_skill_progress([item])
+        self.assertIn("مرور: سررسید شده", message)
 
 
 if __name__ == "__main__":

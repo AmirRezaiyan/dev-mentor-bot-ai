@@ -18,6 +18,7 @@ ROADMAP_BUTTON = "🧭 مسیر یادگیری"
 SKILLS_BUTTON = "📊 مهارت‌ها و نقاط ضعف"
 CODE_REVIEW_BUTTON = "🧪 بررسی کد"
 ASSESSMENT_BUTTON = "🎯 سنجش مهارت"
+REVIEW_SKILLS_BUTTON = "🔁 مرور مهارت‌ها"
 HELP_BUTTON = "❔ راهنما"
 CANCEL_BUTTON = "لغو عملیات"
 BACK_BUTTON = "بازگشت"
@@ -35,6 +36,7 @@ MENU_BUTTONS = frozenset({
     SKILLS_BUTTON,
     CODE_REVIEW_BUTTON,
     ASSESSMENT_BUTTON,
+    REVIEW_SKILLS_BUTTON,
     HELP_BUTTON,
 })
 
@@ -46,7 +48,8 @@ def main_menu_keyboard() -> ReplyKeyboardMarkup:
             [KeyboardButton(text=PROGRESS_BUTTON), KeyboardButton(text=PROFILE_BUTTON)],
             [KeyboardButton(text=ROADMAP_BUTTON)],
             [KeyboardButton(text=SKILLS_BUTTON)],
-            [KeyboardButton(text=ASSESSMENT_BUTTON), KeyboardButton(text=CODE_REVIEW_BUTTON)],
+            [KeyboardButton(text=ASSESSMENT_BUTTON), KeyboardButton(text=REVIEW_SKILLS_BUTTON)],
+            [KeyboardButton(text=CODE_REVIEW_BUTTON)],
             [KeyboardButton(text=ADVICE_BUTTON), KeyboardButton(text=GITHUB_BUTTON)],
             [KeyboardButton(text=DEBUG_BUTTON), KeyboardButton(text=HELP_BUTTON)],
         ],
@@ -269,5 +272,24 @@ def skill_assessment_keyboard(session_key: str, question: dict) -> InlineKeyboar
             ])
     rows.append([
         InlineKeyboardButton(text="لغو آزمون", callback_data=f"assess:cancel:{session_key}")
+    ])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+
+def skill_review_keyboard(session_key: str, question: dict) -> InlineKeyboardMarkup:
+    rows = []
+    options = question.get("options", {})
+    index = question.get("index")
+    for key in ("a", "b", "c", "d"):
+        if key in options:
+            rows.append([
+                InlineKeyboardButton(
+                    text=f"{key.upper()}) {options[key]}"[:60],
+                    callback_data=f"skillreview:{session_key}:{index}:{key}",
+                )
+            ])
+    rows.append([
+        InlineKeyboardButton(text="پایان مرور", callback_data=f"skillreview:cancel:{session_key}")
     ])
     return InlineKeyboardMarkup(inline_keyboard=rows)

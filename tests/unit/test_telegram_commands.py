@@ -12,7 +12,7 @@ class TelegramCommandTests(unittest.IsolatedAsyncioTestCase):
         await set_bot_commands(bot)
         bot.set_my_commands.assert_awaited_once()
         names = {command.command for command in bot.set_my_commands.await_args.args[0]}
-        self.assertTrue({"review", "assess", "skills", "cancel"}.issubset(names))
+        self.assertTrue({"review", "assess", "review_skills", "skills", "cancel"}.issubset(names))
 
 
 if __name__ == "__main__":

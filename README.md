@@ -185,6 +185,10 @@ Challenge completion and review results are saved, allowing users to revisit the
 
 Use `/roadmap` or the Roadmap menu entry to confirm known skills and create a learning path. The current stage can guide the next daily challenge. Replacing a path requires confirmation; completed skills with matching stable catalog keys are carried forward when their prerequisites remain complete.
 
+7. Spaced Repetition
+
+Use `/review_skills` or the spaced-repetition menu entry to answer due skill questions and maintain your recall schedule.
+
 ---
 
 📱 Bot Commands
@@ -200,6 +204,7 @@ Command| Description
 "/profile"| View or update your learning profile
 "/review"| Review an independent code snippet or text file
 "/assess"| Take the adaptive Smart Skill Assessment
+"/review_skills"| Review due skills using spaced repetition
 "/skills"| View assessed strengths and practice needs
 "/explain_github"| Analyze and explain a GitHub repository
 
@@ -361,6 +366,8 @@ Stores code review results.
 
 Store the canonical skill catalog, user-confirmed skills, versioned roadmap snapshots, prerequisite edges, and stage progress. Daily challenges may link to a roadmap node; existing challenges remain unlinked and valid.
 
+`UserSkillProgress` also stores each skill's review interval, repetition count, ease factor, next due date, and last reviewed question. `SkillReviewRun` stores resumable spaced-repetition sessions separately from assessment history.
+
 🧭 Roadmap Templates, AI, and Operations
 
 Roadmap templates are maintained in `bot/roadmap_templates.py`. Template keys and skill keys are stable identifiers: increment a template version for path changes, and increment a skill revision (or use a new key) if its meaning changes. Completion carries over only when the stable key and revision match. The registry validates node uniqueness, skill references, prerequisites, difficulty values, and dependency cycles. Run `py -m unittest tests.unit.test_roadmap_templates -v` when editing templates.
@@ -492,4 +499,4 @@ Code reviews can now extract evidence-backed skill gaps from both accepted and r
 
 Skill observations are stored in `SkillAssessment` and aggregated into `UserSkillProgress` using confidence-weighted severity. The bot uses the highest-priority observed gaps as context for future daily challenge generation without overriding the user's Adaptive Difficulty level or active Learning Roadmap stage.
 
-Users can inspect estimated mastery, practice needs, assessment counts, and trends with `/skills` or the **مهارت‌ها و نقاط ضعف** menu item. `/assess` starts the Smart Skill Assessment: a 12-question adaptive placement across data structures, algorithm complexity, OOP, error handling, testing, and security. Previous skill evidence determines which topics are assessed first and the starting difficulty; the second question for each skill becomes easier or harder based on the first answer. A curated three-level question bank keeps assessment content deterministic and does not require an additional AI request. Per-skill results are saved into the same skill-progress system and influence future challenge targeting. The migration cancels any in-progress Phase 1 six-question session because its saved question format is different; completed assessment history and skill observations remain intact. Users can immediately start a new Smart Skill Assessment. Scores are estimates based on short assessments and submitted code reviews, not formal certifications; a skill with no evidence is not treated as mastered or weak.
+Users can inspect estimated mastery, practice needs, assessment counts, and trends with `/skills` or the **مهارت‌ها و نقاط ضعف** menu item. `/assess` starts the Smart Skill Assessment: a 12-question adaptive placement across data structures, algorithm complexity, OOP, error handling, testing, and security. Previous skill evidence determines which topics are assessed first and the starting difficulty; the second question for each skill becomes easier or harder based on the first answer. A curated three-level question bank keeps assessment content deterministic and does not require an additional AI request. Per-skill results are saved into the same skill-progress system and influence future challenge targeting. The migration cancels any in-progress Phase 1 six-question session because its saved question format is different; completed assessment history and skill observations remain intact. Users can immediately start a new Smart Skill Assessment. Scores are estimates based on short assessments and submitted code reviews, not formal certifications; a skill with no evidence is not treated as mastered or weak. Spaced repetition schedules each supported skill for review after 1, 3, or 6 days based on the latest evidence severity. Use `/review_skills` or the **🔁 مرور مهارت‌ها** menu item to answer due retrieval questions. Correct answers expand intervals using an SM-2-inspired ease factor; incorrect answers reset the interval to one day. The review queue and answer state are persisted, so an active review can be resumed after a bot restart. New code-review or placement evidence resets that skill's review sequence while preserving its historical assessments. Existing skill-progress rows receive an initial review date through the additive migration; user and assessment history is not deleted.

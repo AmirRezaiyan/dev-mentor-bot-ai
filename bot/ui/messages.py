@@ -1,8 +1,10 @@
 import html
+from django.utils import timezone
 from collections.abc import Iterable, Mapping
 from typing import Any
 
 from bot.onboarding_data import INCOME_CLARIFICATIONS
+from bot.skill_taxonomy import SKILL_CATALOG
 
 MAX_MESSAGE_LENGTH = 4096
 
@@ -239,10 +241,18 @@ def format_skill_progress(progress_items) -> str:
         mastery = max(0, min(100, round(float(item.mastery_score) * 100)))
         weakness = max(0, min(100, round(float(item.weakness_score) * 100)))
         trend = trend_labels.get(item.trend, "ثابت")
+        next_review = getattr(item, "next_review_at", None)
+        if next_review is None:
+            review_label = "زمان مرور: هنوز تنظیم نشده"
+        elif next_review <= timezone.now():
+            review_label = "مرور: سررسید شده"
+        else:
+            review_label = f"مرور بعدی: {next_review.strftime('%Y-%m-%d')}"
         rows.append(
             f"<b>{name}</b>\n"
             f"تسلط تخمینی: {mastery}%  |  نیاز به تمرین: {weakness}%\n"
-            f"روند: {trend}  |  ارزیابی: {item.assessment_count}"
+            f"روند: {trend}  |  ارزیابی: {item.assessment_count}\n"
+            f"{review_label}"
         )
     return "<b>📊 مهارت‌ها و نقاط ضعف</b>\n\n" + "\n\n".join(rows)
 
@@ -361,4 +371,51 @@ def format_skill_assessment_result(summary: Mapping[str, Any]) -> str:
         f"{details}\n\n"
         "<i>ترتیب مهارت‌ها با توجه به سابقهٔ ضعف‌ها تنظیم شد و سطح سؤال دوم بر اساس پاسخ اول تغییر کرد. "
         "این نتیجه یک تخمین آموزشی است، نه گواهی یا ارزیابی جامع.</i>"
+    )
+
+
+
+def format_skill_review_question(question: Mapping[str, Any]) -> str:
+    prompt = escape_html(question.get("prompt") or "پرسش مرور", 700)
+    skill = escape_html(question.get("skill_name") or "مهارت", 100)
+    index = _persian_digits(int(question.get("index", 0)) + 1)
+    total = _persian_digits(question.get("total", 1))
+    difficulty_labels = {"easy": "آسان", "medium": "متوسط", "hard": "پیشرفته"}
+    difficulty = difficulty_labels.get(question.get("difficulty"), "متوسط")
+    return (
+        f"<b>🔁 مرور فاصله‌دار {index} از {total}</b>\n"
+        f"مهارت: {skill}  |  سطح سؤال: {difficulty}\n\n{prompt}\n\n"
+        "<i>بدون مراجعه به پاسخ قبلی تلاش کن؛ نتیجه، زمان مرور بعدی را تنظیم می‌کند.</i>"
+    )
+
+
+def format_skill_review_result(summary: Mapping[str, Any]) -> str:
+    total = max(0, min(6, int(summary.get("total", 0))))
+    correct = max(0, min(total, int(summary.get("correct", 0))))
+    rows = []
+    for item in summary.get("reviews", [])[:6]:
+        if not isinstance(item, Mapping):
+            continue
+        key = item.get("skill_key", "مهارت")
+        skill = SKILL_CATALOG.get(key) if isinstance(key, str) else None
+        name = escape_html(skill.name if skill else str(key).replace("_", " "), 100)
+        status = "پاسخ درست" if item.get("correct") is True else "نیازمند مرور دوباره"
+        interval = max(1, min(365, int(item.get("interval_days", 1))))
+        detail = ""
+        if item.get("correct") is not True:
+            correct_option = escape_html(item.get("correct_option") or "پاسخ در دسترس نیست", 180)
+            explanation = escape_html(item.get("explanation") or "", 220)
+            detail = f"\nپاسخ درست: {correct_option}"
+            if explanation:
+                detail += f"\nتوضیح: {explanation}"
+        rows.append(
+            f"<b>{name}</b> — {status}\n"
+            f"مرور بعدی: {_persian_digits(interval)} روز دیگر{detail}"
+        )
+    details = "\n\n".join(rows) if rows else "جزئیات مرور در دسترس نیست."
+    return (
+        "<b>✅ مرور مهارت‌ها تمام شد</b>\n\n"
+        f"پاسخ درست: <b>{_persian_digits(correct)} از {_persian_digits(total)}</b>\n\n"
+        f"{details}\n\n"
+        "<i>پاسخ اشتباه فاصله را به یک روز برمی‌گرداند؛ پاسخ‌های درست به‌تدریج فاصلهٔ بیشتری می‌گیرند.</i>"
     )

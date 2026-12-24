@@ -13,6 +13,7 @@ class DispatcherWiringTests(unittest.TestCase):
         self.assertIs(app.dp.sub_routers[-1], app.fallback_router)
         self.assertIn(app.code_review_router, app.dp.sub_routers)
         self.assertIn(app.skill_assessment_router, app.dp.sub_routers)
+        self.assertIn(app.skill_review_router, app.dp.sub_routers)
         self.assertLess(
             app.dp.sub_routers.index(app.github_router),
             app.dp.sub_routers.index(app.menu_router),

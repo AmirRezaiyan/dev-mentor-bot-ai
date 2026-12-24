@@ -32,7 +32,7 @@ class UIComponentTests(unittest.TestCase):
         markup = main_menu_keyboard()
         labels = [button.text for row in markup.keyboard for button in row]
 
-        self.assertEqual(len(labels), 12)
+        self.assertEqual(len(labels), 13)
         self.assertIn("🔥 چالش روز", labels)
         self.assertIn("📨 ارسال راه‌حل", labels)
         self.assertIn("❔ راهنما", labels)
@@ -40,6 +40,7 @@ class UIComponentTests(unittest.TestCase):
         self.assertIn("📊 مهارت‌ها و نقاط ضعف", labels)
         self.assertIn("🧪 بررسی کد", labels)
         self.assertIn("🎯 سنجش مهارت", labels)
+        self.assertIn("🔁 مرور مهارت‌ها", labels)
 
     def test_roadmap_setup_and_node_keyboards_expose_safe_actions(self):
         template = get_template("django_backend")
@@ -288,6 +289,46 @@ class UIComponentTests(unittest.TestCase):
         self.assertIn("۱/۲", result)
         self.assertNotIn("<practice>", result)
         self.assertNotIn("<evidence>", result)
+        self.assertLess(len(result), MAX_MESSAGE_LENGTH)
+
+    def test_spaced_review_keyboard_uses_session_scoped_callbacks(self):
+        from bot.ui.keyboards import skill_review_keyboard
+        keyboard = skill_review_keyboard("0123456789abcdef0123456789abcdef", {
+            "index": 1,
+            "options": {"a": "Option A", "b": "Option B"},
+        })
+        callbacks = [button.callback_data for row in keyboard.inline_keyboard for button in row]
+        self.assertEqual(callbacks, [
+            "skillreview:0123456789abcdef0123456789abcdef:1:a",
+            "skillreview:0123456789abcdef0123456789abcdef:1:b",
+            "skillreview:cancel:0123456789abcdef0123456789abcdef",
+        ])
+        self.assertTrue(all(len(value.encode("utf-8")) <= 64 for value in callbacks))
+
+    def test_spaced_review_messages_escape_dynamic_values_and_show_interval(self):
+        from bot.ui.messages import format_skill_review_question, format_skill_review_result
+        question = format_skill_review_question({
+            "prompt": "<prompt>", "skill_name": "<skill>", "index": 0, "total": 2, "difficulty": "hard",
+        })
+        result = format_skill_review_result({
+            "correct": 1, "total": 1,
+            "reviews": [{"skill_key": "unknown<skill>", "correct": False, "interval_days": 1}],
+        })
+        self.assertIn("مرور فاصله‌دار ۱ از ۲", question)
+        self.assertIn("&lt;prompt&gt;", question)
+        self.assertIn("سطح سؤال: پیشرفته", question)
+        self.assertNotIn("<skill>", result)
+        self.assertIn("۱ روز دیگر", result)
+        wrong_result = format_skill_review_result({
+            "correct": 0, "total": 1,
+            "reviews": [{
+                "skill_key": "testing", "correct": False, "correct_option": "<expected>",
+                "explanation": "<reason>", "interval_days": 1,
+            }],
+        })
+        self.assertIn("پاسخ درست: &lt;expected&gt;", wrong_result)
+        self.assertIn("توضیح: &lt;reason&gt;", wrong_result)
+        self.assertNotIn("<expected>", wrong_result)
         self.assertLess(len(result), MAX_MESSAGE_LENGTH)
 
 
