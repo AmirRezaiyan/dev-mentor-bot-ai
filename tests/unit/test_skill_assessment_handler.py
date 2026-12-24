@@ -148,6 +148,24 @@ class SkillAssessmentHandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(query.answers[-1][0], "این پرسش قبلاً پاسخ داده شده است.")
         self.assertEqual(message.edit_reply_markup.await_count, 2)
 
+    async def test_inline_cancel_button_cancels_assessment_session(self):
+        session = await sync_to_async(start_skill_assessment_sync)(self.user.telegram_id)
+        message = FakeMessage(self.user.telegram_id)
+        query = FakeCallback(
+            self.user.telegram_id,
+            message,
+            f"assess:cancel:{session['session_key']}",
+        )
+
+        await skill_assessment.skill_assessment_callback(query)
+
+        run = await sync_to_async(SkillAssessmentRun.objects.get)(
+            session_key=UUID(hex=session["session_key"])
+        )
+        self.assertEqual(run.status, "cancelled")
+        self.assertEqual(query.answers, [("آزمون لغو شد.", {})])
+        self.assertIn("سنجش مهارت لغو شد", message.answers[0][0])
+
     async def test_cancel_command_cancels_only_the_calling_users_session(self):
         session = await sync_to_async(start_skill_assessment_sync)(self.user.telegram_id)
         message = FakeMessage(self.user.telegram_id)
