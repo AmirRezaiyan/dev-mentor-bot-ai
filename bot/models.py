@@ -413,6 +413,7 @@ class UserSkillProgress(models.Model):
             models.CheckConstraint(condition=Q(mastery_score__gte=0.0, mastery_score__lte=1.0), name="userskillprogress_mastery_range"),
             models.CheckConstraint(condition=Q(weakness_score__gte=0.0, weakness_score__lte=1.0), name="userskillprogress_weakness_range"),
             models.CheckConstraint(condition=Q(review_ease_factor__gte=1.3, review_ease_factor__lte=3.0), name="userskill_review_ease_range"),
+            models.CheckConstraint(condition=Q(review_interval_days__lte=365), name="userskill_review_interval_max"),
         ]
         indexes = [
             models.Index(fields=("user", "weakness_score"), name="bot_userski_user_weakness"),

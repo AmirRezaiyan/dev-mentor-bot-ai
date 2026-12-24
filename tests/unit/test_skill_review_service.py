@@ -2,6 +2,7 @@ import unittest
 from datetime import timedelta
 from uuid import UUID, uuid4
 
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from tests import support
@@ -244,6 +245,12 @@ class SkillReviewServiceTests(unittest.TestCase):
             SkillReviewRun.objects.get(session_key=UUID(hex=review["session_key"])).status,
             "active",
         )
+
+    def test_database_rejects_review_interval_above_one_year(self):
+        progress = self._progress(interval=365)
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                UserSkillProgress.objects.filter(pk=progress.pk).update(review_interval_days=366)
 
     def test_review_interval_and_ease_factor_are_bounded(self):
         progress = self._progress(interval=365, repetitions=20, ease=3.0)
