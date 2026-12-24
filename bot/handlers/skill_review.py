@@ -1,4 +1,7 @@
 import logging
+import math
+
+from django.utils import timezone
 
 from aiogram import F, Router
 from aiogram.filters import Command
@@ -11,7 +14,7 @@ from bot.services.skill_review_service import (
     start_skill_review_sync,
 )
 from bot.ui.keyboards import REVIEW_SKILLS_BUTTON, main_menu_keyboard, skill_review_keyboard
-from bot.ui.messages import format_skill_review_question, format_skill_review_result
+from bot.ui.messages import _persian_digits, format_skill_review_question, format_skill_review_result
 
 router = Router()
 logger = logging.getLogger(__name__)
@@ -45,7 +48,8 @@ async def start_skill_review(message: Message):
         if next_review is None:
             text = "هنوز مهارتی برای مرور زمان‌بندی نشده است. ابتدا /assess را اجرا کن یا چند راه‌حل بفرست تا برای مهارت‌ها برنامهٔ مرور ساخته شود."
         else:
-            text = f"مرور سررسیدشده‌ای نداری. مرور بعدی از {next_review.strftime('%Y-%m-%d')} در دسترس خواهد بود."
+            days_remaining = max(1, math.ceil((next_review - timezone.now()).total_seconds() / 86400))
+            text = f"مرور سررسیدشده‌ای نداری. مرور بعدی حدود {_persian_digits(days_remaining)} روز دیگر سررسید می‌شود."
         await message.answer(text, reply_markup=main_menu_keyboard())
         return
 

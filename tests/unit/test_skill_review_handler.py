@@ -68,6 +68,7 @@ class SkillReviewHandlerTests(unittest.IsolatedAsyncioTestCase):
         message = FakeMessage(self.user.telegram_id)
         await skill_review.start_skill_review(message)
         self.assertIn("مرور سررسیدشده‌ای نداری", message.answers[0][0])
+        self.assertIn("حدود ۲ روز دیگر", message.answers[0][0])
         self.assertEqual(await sync_to_async(SkillReviewRun.objects.filter(user=self.user).count)(), 0)
 
     async def test_callback_completes_review_and_old_button_cannot_repeat_result(self):

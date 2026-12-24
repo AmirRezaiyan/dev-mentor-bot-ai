@@ -1,9 +1,11 @@
 import html
+import math
 from django.utils import timezone
 from collections.abc import Iterable, Mapping
 from typing import Any
 
 from bot.onboarding_data import INCOME_CLARIFICATIONS
+from bot.skill_assessment_bank import SKILL_KEYS
 from bot.skill_taxonomy import SKILL_CATALOG
 
 MAX_MESSAGE_LENGTH = 4096
@@ -242,12 +244,16 @@ def format_skill_progress(progress_items) -> str:
         weakness = max(0, min(100, round(float(item.weakness_score) * 100)))
         trend = trend_labels.get(item.trend, "ثابت")
         next_review = getattr(item, "next_review_at", None)
-        if next_review is None:
+        skill_key = getattr(item.skill, "key", None)
+        if next_review is None and skill_key in SKILL_KEYS:
             review_label = "زمان مرور: هنوز تنظیم نشده"
+        elif next_review is None:
+            review_label = "مرور فاصله‌دار: فعلاً برای این مهارت در دسترس نیست"
         elif next_review <= timezone.now():
             review_label = "مرور: سررسید شده"
         else:
-            review_label = f"مرور بعدی: {next_review.strftime('%Y-%m-%d')}"
+            days_remaining = max(1, math.ceil((next_review - timezone.now()).total_seconds() / 86400))
+            review_label = f"مرور بعدی: حدود {_persian_digits(days_remaining)} روز دیگر"
         rows.append(
             f"<b>{name}</b>\n"
             f"تسلط تخمینی: {mastery}%  |  نیاز به تمرین: {weakness}%\n"
@@ -390,10 +396,10 @@ def format_skill_review_question(question: Mapping[str, Any]) -> str:
 
 
 def format_skill_review_result(summary: Mapping[str, Any]) -> str:
-    total = max(0, min(6, int(summary.get("total", 0))))
+    total = max(0, min(len(SKILL_KEYS), int(summary.get("total", 0))))
     correct = max(0, min(total, int(summary.get("correct", 0))))
     rows = []
-    for item in summary.get("reviews", [])[:6]:
+    for item in summary.get("reviews", [])[:len(SKILL_KEYS)]:
         if not isinstance(item, Mapping):
             continue
         key = item.get("skill_key", "مهارت")
