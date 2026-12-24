@@ -7,7 +7,7 @@ from uuid import UUID
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-from bot.models import BotUser, SkillReviewRun, UserSkillProgress
+from bot.models import BotUser, SkillAssessmentRun, SkillReviewRun, UserSkillProgress
 from bot.skill_assessment_bank import (
     QUESTIONS_BY_ID,
     QUESTIONS_BY_SKILL,
@@ -274,6 +274,36 @@ def answer_skill_review_sync(
         if next_question is None:
             raise ValueError("Review session contains an invalid next question.")
         return {"status": "next", "question": next_question}
+
+
+def cancel_latest_skill_session_sync(telegram_id: int) -> str | None:
+    """Cancel the most recently started active assessment or review session."""
+    with transaction.atomic():
+        assessment = SkillAssessmentRun.objects.filter(
+            user__telegram_id=telegram_id,
+            status="active",
+        ).order_by("-created_at", "-id").first()
+        review = SkillReviewRun.objects.filter(
+            user__telegram_id=telegram_id,
+            status="active",
+        ).order_by("-created_at", "-id").first()
+
+        if assessment is None and review is None:
+            return None
+        if review is not None and (
+            assessment is None or (review.created_at, review.pk) >= (assessment.created_at, assessment.pk)
+        ):
+            changed = SkillReviewRun.objects.filter(pk=review.pk, status="active").update(
+                status="cancelled",
+                updated_at=timezone.now(),
+            )
+            return "review" if changed else None
+
+        changed = SkillAssessmentRun.objects.filter(pk=assessment.pk, status="active").update(
+            status="cancelled",
+            updated_at=timezone.now(),
+        )
+        return "assessment" if changed else None
 
 
 def cancel_skill_review_sync(telegram_id: int, session_key: str) -> bool:

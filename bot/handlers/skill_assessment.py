@@ -8,10 +8,10 @@ from asgiref.sync import sync_to_async
 from bot.models import BotUser
 from bot.services.skill_assessment_service import (
     answer_skill_assessment_sync,
-    cancel_active_skill_assessment_sync,
     cancel_skill_assessment_sync,
     start_skill_assessment_sync,
 )
+from bot.services.skill_review_service import cancel_latest_skill_session_sync
 from bot.utils.submission_state import clear_active_submission_state
 from bot.ui.keyboards import ASSESSMENT_BUTTON, main_menu_keyboard, skill_assessment_keyboard
 from bot.ui.messages import format_skill_assessment_question, format_skill_assessment_result
@@ -152,8 +152,12 @@ async def cancel_active_assessment_command(message: Message):
     if telegram_id is None:
         await message.answer("شناسهٔ کاربری در دسترس نیست.")
         return
-    cancelled = await sync_to_async(cancel_active_skill_assessment_sync)(telegram_id)
-    if cancelled:
-        await message.answer("سنجش مهارت لغو شد.", reply_markup=main_menu_keyboard())
-    else:
-        await message.answer("آزمون فعالی برای لغو وجود ندارد.", reply_markup=main_menu_keyboard())
+    cancelled = await sync_to_async(cancel_latest_skill_session_sync)(telegram_id)
+    messages = {
+        "assessment": "سنجش مهارت لغو شد.",
+        "review": "مرور مهارت‌ها لغو شد.",
+    }
+    await message.answer(
+        messages.get(cancelled, "آزمون یا مرور فعالی برای لغو وجود ندارد."),
+        reply_markup=main_menu_keyboard(),
+    )

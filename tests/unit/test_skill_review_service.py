@@ -5,10 +5,12 @@ from uuid import UUID, uuid4
 from django.utils import timezone
 
 from tests import support
-from bot.models import BotUser, LearningSkill, SkillReviewRun, UserSkillProgress
+from bot.models import BotUser, LearningSkill, SkillAssessmentRun, SkillReviewRun, UserSkillProgress
 from bot.skill_assessment_bank import QUESTIONS_BY_ID
+from bot.services.skill_assessment_service import start_skill_assessment_sync
 from bot.services.skill_review_service import (
     answer_skill_review_sync,
+    cancel_latest_skill_session_sync,
     cancel_skill_review_sync,
     start_skill_review_sync,
 )
@@ -197,6 +199,40 @@ class SkillReviewServiceTests(unittest.TestCase):
         self.assertTrue(cancel_skill_review_sync(self.user.telegram_id, session["session_key"]))
         run = SkillReviewRun.objects.get(session_key=UUID(hex=session["session_key"]))
         self.assertEqual(run.status, "cancelled")
+
+    def test_generic_cancel_targets_only_the_most_recent_active_skill_session(self):
+        assessment = start_skill_assessment_sync(self.user.telegram_id)
+        self._progress("testing")
+        review = start_skill_review_sync(self.user.telegram_id)
+
+        cancelled = cancel_latest_skill_session_sync(self.user.telegram_id)
+
+        self.assertEqual(cancelled, "review")
+        self.assertEqual(
+            SkillReviewRun.objects.get(session_key=UUID(hex=review["session_key"])).status,
+            "cancelled",
+        )
+        self.assertEqual(
+            SkillAssessmentRun.objects.get(session_key=UUID(hex=assessment["session_key"])).status,
+            "active",
+        )
+
+    def test_generic_cancel_falls_back_to_assessment_when_it_is_newer(self):
+        self._progress("testing")
+        review = start_skill_review_sync(self.user.telegram_id)
+        assessment = start_skill_assessment_sync(self.user.telegram_id)
+
+        cancelled = cancel_latest_skill_session_sync(self.user.telegram_id)
+
+        self.assertEqual(cancelled, "assessment")
+        self.assertEqual(
+            SkillAssessmentRun.objects.get(session_key=UUID(hex=assessment["session_key"])).status,
+            "cancelled",
+        )
+        self.assertEqual(
+            SkillReviewRun.objects.get(session_key=UUID(hex=review["session_key"])).status,
+            "active",
+        )
 
 
 if __name__ == "__main__":
