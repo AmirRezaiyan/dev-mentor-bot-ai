@@ -10,6 +10,7 @@ from bot.models import (
     LearningSkill,
     ProcessedSubmissionEvent,
     SkillAssessment,
+    SkillReviewRun,
     UserSkillProgress,
 )
 from bot.skill_taxonomy import SKILL_CATALOG
@@ -139,6 +140,7 @@ def record_skill_assessments_sync(
         if was_created and assessment:
             created.append(skill)
 
+    rescheduled_progress_ids = set()
     for skill in created:
         progress, _ = UserSkillProgress.objects.select_for_update().get_or_create(
             user_id=user_id,
@@ -168,12 +170,31 @@ def record_skill_assessments_sync(
         progress.review_ease_factor = 2.5
         progress.next_review_at = timezone.now() + timedelta(days=initial_interval)
         progress.last_review_question_id = ""
+        rescheduled_progress_ids.add(progress.pk)
         progress.save(update_fields=(
             "mastery_score", "weakness_score", "assessment_count",
             "trend", "last_assessed_at", "review_interval_days",
             "review_repetitions", "review_ease_factor", "next_review_at",
             "last_review_question_id", "updated_at",
         ))
+
+    if rescheduled_progress_ids:
+        now = timezone.now()
+        for run in SkillReviewRun.objects.filter(user_id=user_id, status="active"):
+            plan = run.review_plan if isinstance(run.review_plan, list) else []
+            current = run.current_review
+            if isinstance(current, bool) or not isinstance(current, int) or current < 0:
+                current = 0
+            has_outdated_pending_item = any(
+                index >= current
+                and isinstance(item, dict)
+                and item.get("progress_id") in rescheduled_progress_ids
+                for index, item in enumerate(plan)
+            )
+            if has_outdated_pending_item:
+                run.status = "cancelled"
+                run.updated_at = now
+                run.save(update_fields=("status", "updated_at"))
     return len(created)
 
 

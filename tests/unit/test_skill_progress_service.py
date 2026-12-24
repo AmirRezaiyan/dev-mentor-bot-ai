@@ -1,5 +1,8 @@
+from datetime import timedelta
 from unittest import TestCase
 from uuid import uuid4
+
+from django.utils import timezone
 
 from tests import support
 from bot.models import (
@@ -8,12 +11,19 @@ from bot.models import (
     LearningSkill,
     ProcessedSubmissionEvent,
     SkillAssessment,
+    SkillReviewRun,
     UserSkillProgress,
 )
 from bot.services.skill_progress_service import (
     get_priority_skill_gaps_sync,
     record_skill_assessments_sync,
 )
+from bot.services.skill_review_service import (
+    answer_skill_review_sync,
+    start_skill_review_sync,
+)
+from bot.skill_assessment_bank import QUESTIONS_BY_ID
+from bot.skill_taxonomy import SKILL_CATALOG
 
 
 class SkillProgressServiceTests(TestCase):
@@ -181,6 +191,65 @@ class SkillProgressServiceTests(TestCase):
         for weakness, expected_days in cases:
             with self.subTest(weakness=weakness):
                 self.assertEqual(_initial_review_interval(weakness), expected_days)
+
+    def _create_due_review_skill(self, key: str):
+        definition = SKILL_CATALOG[key]
+        skill, _ = LearningSkill.objects.get_or_create(
+            key=key,
+            defaults={
+                "name": definition.name,
+                "description": "",
+                "category": definition.category,
+                "aliases": list(definition.aliases),
+            },
+        )
+        return UserSkillProgress.objects.create(
+            user=self.user,
+            skill=skill,
+            mastery_score=0.5,
+            weakness_score=0.5,
+            assessment_count=1,
+            review_interval_days=1,
+            next_review_at=timezone.now() - timedelta(minutes=1),
+        )
+
+    def test_new_evidence_cancels_active_review_when_skill_is_still_pending(self):
+        self._create_due_review_skill("testing")
+        session = start_skill_review_sync(self.user.telegram_id)
+        run = SkillReviewRun.objects.get(session_key=session["session_key"])
+
+        created = record_skill_assessments_sync(self.user.pk, self.challenge.pk, [{
+            "skill": "testing", "severity": "medium", "confidence": 0.8, "evidence": "Fresh diagnostic result",
+        }])
+
+        self.assertEqual(created, 1)
+        run.refresh_from_db()
+        self.assertEqual(run.status, "cancelled")
+
+    def test_new_evidence_does_not_cancel_review_for_skill_already_answered(self):
+        self._create_due_review_skill("testing")
+        self._create_due_review_skill("oop")
+        session = start_skill_review_sync(self.user.telegram_id)
+        run = SkillReviewRun.objects.get(session_key=session["session_key"])
+        first_plan_item = run.review_plan[0]
+        question = QUESTIONS_BY_ID[first_plan_item["question_id"]]
+        answer = answer_skill_review_sync(
+            self.user.telegram_id,
+            session["session_key"],
+            0,
+            question["correct"],
+        )
+        self.assertEqual(answer["status"], "next")
+
+        skill_key = first_plan_item["skill_key"]
+        created = record_skill_assessments_sync(self.user.pk, self.challenge.pk, [{
+            "skill": skill_key, "severity": "medium", "confidence": 0.8, "evidence": "Fresh result after review",
+        }])
+
+        self.assertEqual(created, 1)
+        run.refresh_from_db()
+        self.assertEqual(run.status, "active")
+        self.assertEqual(run.current_review, 1)
 
 
 if __name__ == "__main__":
