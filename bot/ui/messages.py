@@ -541,4 +541,4 @@ def format_project_completion(project) -> str:
         "خروجی‌های ثبت‌شده بخشی از سابقهٔ یادگیری تو هستند. "
         "برای پروژهٔ بعدی از /projects استفاده کن."
     )
-\n
+
