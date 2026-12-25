@@ -344,7 +344,7 @@ def project_overview_keyboard(project) -> InlineKeyboardMarkup:
         ])
         if item.status != "completed":
             previous_steps_completed = False
-    rows.append([InlineKeyboardButton(text="‹ فهرست پروژه‌ها", callback_data="pbl:catalog")])
+    rows.append([InlineKeyboardButton(text="‹ پروژه‌های من", callback_data="pbl:history:0")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 

@@ -84,7 +84,7 @@ class ProjectLearningUITests(unittest.TestCase):
         callbacks = [button.callback_data for row in overview.inline_keyboard for button in row]
         self.assertEqual(
             callbacks,
-            ["pbl:milestone:7:11", "pbl:milestone:7:12", "pbl:catalog"],
+            ["pbl:milestone:7:11", "pbl:milestone:7:12", "pbl:history:0"],
         )
 
         pending_markup = project_milestone_keyboard(7, pending, can_start=True)
