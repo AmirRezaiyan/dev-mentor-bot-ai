@@ -72,6 +72,7 @@ class ProjectLearningServiceTests(unittest.TestCase):
         first = get_user_projects_page_sync(self.user.telegram_id)
         second = get_user_projects_page_sync(self.user.telegram_id, offset=5)
         clamped = get_user_projects_page_sync(self.user.telegram_id, offset=500)
+        unaligned = get_user_projects_page_sync(self.user.telegram_id, offset=6)
 
         self.assertEqual(first["total"], 7)
         self.assertEqual(len(first["projects"]), 5)
@@ -79,6 +80,7 @@ class ProjectLearningServiceTests(unittest.TestCase):
         self.assertEqual(len(second["projects"]), 2)
         self.assertEqual(second["offset"], 5)
         self.assertEqual(clamped["offset"], 5)
+        self.assertEqual(unaligned["offset"], 5)
         self.assertEqual(
             [item.pk for item in clamped["projects"]],
             [item.pk for item in second["projects"]],

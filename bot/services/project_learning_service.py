@@ -252,6 +252,7 @@ def get_user_projects_page_sync(
         user__telegram_id=telegram_id,
     ).order_by("-created_at", "-id")
     total = queryset.count()
+    offset = (offset // page_size) * page_size
     if total:
         last_page_offset = ((total - 1) // page_size) * page_size
         offset = min(offset, last_page_offset)

@@ -465,7 +465,10 @@ class UserProject(models.Model):
 
     class Meta:
         ordering = ("-created_at", "-id")
-        indexes = [models.Index(fields=("user", "status"), name="bot_project_user_status")]
+        indexes = [
+            models.Index(fields=("user", "status"), name="bot_project_user_status"),
+            models.Index(fields=("user", "-created_at", "-id"), name="bot_project_user_created"),
+        ]
         constraints = [
             models.UniqueConstraint(
                 fields=("user", "template_key"),
