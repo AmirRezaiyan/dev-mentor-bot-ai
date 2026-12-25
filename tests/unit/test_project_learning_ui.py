@@ -26,6 +26,7 @@ class ProjectLearningUITests(unittest.TestCase):
         catalog = project_catalog_keyboard((template,), ())
         callbacks = [button.callback_data for row in catalog.inline_keyboard for button in row]
         self.assertIn("pbl:template:backend_task_api", callbacks)
+        self.assertIn("pbl:history:0", callbacks)
 
         detail = project_template_keyboard(template.key)
         callbacks = [button.callback_data for row in detail.inline_keyboard for button in row]

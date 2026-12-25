@@ -315,6 +315,7 @@ def project_catalog_keyboard(templates, projects=()) -> InlineKeyboardMarkup:
                 callback_data=f"pbl:template:{template.key}",
             )
         ])
+    rows.append([InlineKeyboardButton(text="📂 پروژه‌های من", callback_data="pbl:history:0")])
     rows.append([InlineKeyboardButton(text="🏠 منوی اصلی", callback_data="nav:menu")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
