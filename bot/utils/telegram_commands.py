@@ -12,6 +12,8 @@ async def set_bot_commands(bot: Bot):
         BotCommand(command="review", description="بررسی مستقل کد ارسالی"),
         BotCommand(command="assess", description="سنجش هوشمند و تطبیقی مهارت‌ها"),
         BotCommand(command="review_skills", description="مرور فاصله‌دار مهارت‌های سررسیدشده"),
+        BotCommand(command="projects", description="انتخاب و مدیریت پروژه‌های عملی"),
+        BotCommand(command="project", description="مشاهدهٔ پیشرفت پروژه‌های من"),
         BotCommand(command="cancel", description="لغو عملیات جاری"),
         BotCommand(command="advice", description="دریافت راهنمایی و منتورینگ"),
         BotCommand(command="profile", description="مشاهده یا ویرایش پروفایل"),

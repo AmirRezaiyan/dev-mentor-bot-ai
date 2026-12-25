@@ -257,12 +257,13 @@ async def start_project_milestone_callback(query: CallbackQuery, state: FSMConte
         logger.exception("Could not start project milestone for telegram_id=%s", query.from_user.id)
         await query.answer("شروع مرحله انجام نشد؛ دوباره تلاش کن.", show_alert=True)
         return
+    project = await sync_to_async(get_project_sync)(query.from_user.id, project_id)
+    if project is None:
+        await query.answer("این پروژه دیگر در دسترس نیست.", show_alert=True)
+        return
     await query.answer("مرحله شروع شد.")
     await query.message.edit_text(
-        format_project_milestone(
-            await sync_to_async(get_project_sync)(query.from_user.id, project_id),
-            milestone,
-        ),
+        format_project_milestone(project, milestone),
         parse_mode="HTML",
         reply_markup=project_milestone_keyboard(project_id, milestone),
     )
