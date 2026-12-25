@@ -186,9 +186,6 @@ def complete_project_milestone_sync(
     )
     if project is None:
         raise ProjectNotFoundError("این پروژه در حساب کاربری‌ات پیدا نشد.")
-    if project.status != "active":
-        raise ProjectTransitionError("این پروژه قبلاً تکمیل شده است.")
-
     milestone = (
         ProjectMilestone.objects.select_for_update()
         .filter(project=project, pk=milestone_id)
@@ -203,6 +200,8 @@ def complete_project_milestone_sync(
             "milestone": milestone,
             "project_completed": project.status == "completed",
         }
+    if project.status != "active":
+        raise ProjectTransitionError("این پروژه قبلاً تکمیل شده است.")
     if milestone.status != "in_progress":
         raise ProjectTransitionError("ابتدا مرحله را شروع کن و بعد مدرک تکمیل را بفرست.")
     if ProjectMilestone.objects.filter(

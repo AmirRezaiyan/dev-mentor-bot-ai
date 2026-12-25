@@ -86,8 +86,8 @@ async def _show_catalog(message: Message, telegram_id: int, *, edit: bool = Fals
         await message.answer(text, parse_mode="HTML", reply_markup=keyboard)
 
 
-@router.message(Command("projects"))
-@router.message(F.text == PROJECTS_BUTTON)
+@router.message(StateFilter(None), Command("projects"))
+@router.message(StateFilter(None), F.text == PROJECTS_BUTTON)
 async def projects_handler(message: Message):
     telegram_id = getattr(getattr(message, "from_user", None), "id", None)
     if telegram_id is None:
@@ -103,7 +103,7 @@ async def projects_handler(message: Message):
         )
 
 
-@router.message(Command("project"))
+@router.message(StateFilter(None), Command("project"))
 async def my_projects_handler(message: Message):
     telegram_id = getattr(getattr(message, "from_user", None), "id", None)
     if telegram_id is None:
@@ -137,7 +137,7 @@ async def my_projects_handler(message: Message):
         )
 
 
-@router.callback_query(F.data.startswith("pbl:history:"))
+@router.callback_query(StateFilter(None), F.data.startswith("pbl:history:"))
 async def project_history_page_callback(query: CallbackQuery):
     if query.message is None:
         await query.answer("این پیام دیگر در دسترس نیست.", show_alert=True)
@@ -181,7 +181,7 @@ async def project_history_page_callback(query: CallbackQuery):
     )
 
 
-@router.callback_query(F.data == "pbl:catalog")
+@router.callback_query(StateFilter(None), F.data == "pbl:catalog")
 async def project_catalog_callback(query: CallbackQuery):
     if query.message is None:
         await query.answer("این پیام دیگر در دسترس نیست.", show_alert=True)
@@ -190,7 +190,7 @@ async def project_catalog_callback(query: CallbackQuery):
     await _show_catalog(query.message, query.from_user.id, edit=True)
 
 
-@router.callback_query(F.data.startswith("pbl:template:"))
+@router.callback_query(StateFilter(None), F.data.startswith("pbl:template:"))
 async def project_template_callback(query: CallbackQuery):
     if query.message is None:
         await query.answer("این پیام دیگر در دسترس نیست.", show_alert=True)
@@ -238,7 +238,7 @@ async def project_start_callback(query: CallbackQuery, state: FSMContext):
     await _show_project(query.message, query.from_user.id, project.pk)
 
 
-@router.callback_query(F.data.startswith("pbl:project:"))
+@router.callback_query(StateFilter(None), F.data.startswith("pbl:project:"))
 async def open_project_callback(query: CallbackQuery):
     if query.message is None:
         await query.answer("این پیام دیگر در دسترس نیست.", show_alert=True)
@@ -260,7 +260,7 @@ async def open_project_callback(query: CallbackQuery):
     )
 
 
-@router.callback_query(F.data.startswith("pbl:milestone:"))
+@router.callback_query(StateFilter(None), F.data.startswith("pbl:milestone:"))
 async def open_project_milestone_callback(query: CallbackQuery):
     if query.message is None:
         await query.answer("این پیام دیگر در دسترس نیست.", show_alert=True)

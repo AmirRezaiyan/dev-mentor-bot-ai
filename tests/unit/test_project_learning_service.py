@@ -286,6 +286,36 @@ class ProjectLearningServiceTests(unittest.TestCase):
         milestone.refresh_from_db()
         self.assertEqual(milestone.evidence, original)
 
+    def test_repeated_completion_of_final_milestone_is_idempotent(self):
+        project = self._start()
+        milestones = list(project.milestones.all())
+        for milestone in milestones:
+            start_project_milestone_sync(self.user.telegram_id, project.pk, milestone.pk)
+            original_evidence = (
+                f"Completed {milestone.title.lower()} and verified all acceptance criteria."
+            )
+            result = complete_project_milestone_sync(
+                self.user.telegram_id,
+                project.pk,
+                milestone.pk,
+                original_evidence,
+            )
+
+        project.refresh_from_db()
+        final_milestone = milestones[-1]
+        duplicate = complete_project_milestone_sync(
+            self.user.telegram_id,
+            project.pk,
+            final_milestone.pk,
+            "Replacement evidence must never overwrite the completed result.",
+        )
+
+        self.assertEqual(project.status, "completed")
+        self.assertEqual(duplicate["status"], "already_completed")
+        self.assertTrue(duplicate["project_completed"])
+        final_milestone.refresh_from_db()
+        self.assertEqual(final_milestone.evidence, original_evidence)
+
     def test_project_is_completed_only_after_every_milestone_has_evidence(self):
         project = self._start()
         milestones = list(project.milestones.all())
