@@ -241,7 +241,7 @@ class ProjectLearningHandlerTests(unittest.IsolatedAsyncioTestCase):
         await project_handler.submit_project_milestone_evidence(message, state)
 
         self.assertEqual(state.value, ProjectEvidenceSubmission.awaiting_evidence.state)
-        self.assertIn("حداقل ۲۰ نویسه", message.answers[-1][0])
+        self.assertIn("حداقل 20 نویسه", message.answers[-1][0])
 
     async def test_user_can_cancel_evidence_submission_without_completing_milestone(self):
         project = await self._create_project()
