@@ -1,5 +1,7 @@
 import unittest
 import uuid
+from dataclasses import replace
+from unittest.mock import patch
 
 from django.db import IntegrityError, transaction
 from django.utils import timezone
@@ -35,6 +37,60 @@ class ProjectLearningServiceTests(unittest.TestCase):
 
     def _start(self, key="backend_task_api"):
         return start_project_sync(self.user.telegram_id, key)
+
+    def test_active_project_keeps_its_snapshot_when_a_template_is_revised(self):
+        original = self._start()
+        original_snapshot = dict(original.project_snapshot)
+        original_first_milestone = original.milestones.first()
+
+        original_template = get_template("backend_task_api")
+        revised_template = replace(
+            original_template,
+            version=2,
+            title="Task Management REST API v2",
+            milestones=(
+                replace(
+                    original_template.milestones[0],
+                    title="Revised API contract stage",
+                ),
+                *original_template.milestones[1:],
+            ),
+        )
+
+        with patch(
+            "bot.services.project_learning_service.get_template",
+            return_value=revised_template,
+        ):
+            resumed = start_project_sync(self.user.telegram_id, "backend_task_api")
+
+        self.assertEqual(resumed.pk, original.pk)
+        self.assertEqual(resumed.template_version, 1)
+        self.assertEqual(resumed.project_snapshot, original_snapshot)
+        original_first_milestone.refresh_from_db()
+        self.assertNotEqual(original_first_milestone.title, "Revised API contract stage")
+
+        for milestone in original.milestones.all():
+            start_project_milestone_sync(self.user.telegram_id, original.pk, milestone.pk)
+            complete_project_milestone_sync(
+                self.user.telegram_id,
+                original.pk,
+                milestone.pk,
+                f"Completed {milestone.title.lower()} and verified its acceptance criteria.",
+            )
+
+        with patch(
+            "bot.services.project_learning_service.get_template",
+            return_value=revised_template,
+        ):
+            new_project = start_project_sync(self.user.telegram_id, "backend_task_api")
+
+        self.assertNotEqual(new_project.pk, original.pk)
+        self.assertEqual(new_project.template_version, 2)
+        self.assertEqual(new_project.title, "Task Management REST API v2")
+        self.assertEqual(
+            new_project.milestones.first().title,
+            "Revised API contract stage",
+        )
 
     def test_project_start_is_idempotent_and_creates_a_persistent_snapshot(self):
         first = self._start()

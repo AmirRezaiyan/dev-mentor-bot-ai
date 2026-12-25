@@ -30,6 +30,15 @@ class ProjectLearningUITests(unittest.TestCase):
         detail = project_template_keyboard(template.key)
         callbacks = [button.callback_data for row in detail.inline_keyboard for button in row]
         self.assertEqual(callbacks, ["pbl:start:backend_task_api", "pbl:catalog"])
+        for template in __import__("bot.project_templates", fromlist=["TEMPLATES"]).TEMPLATES.values():
+            template_callbacks = [
+                button.callback_data
+                for row in project_template_keyboard(template.key).inline_keyboard
+                for button in row
+            ]
+            self.assertTrue(
+                all(len(value.encode("utf-8")) <= 64 for value in template_callbacks)
+            )
 
     def test_project_history_keyboard_and_message_pagination_stay_in_sync(self):
         projects = [

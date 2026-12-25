@@ -96,7 +96,7 @@ TEMPLATES: dict[str, ProjectTemplate] = {
                     "Prevent one user from reading or changing another user's records.",
                     "Keep credentials and secret values out of source control.",
                 ),
-                skill_keys=("authentication", "django"),
+                skill_keys=("authentication", "rest_api_design"),
             ),
             ProjectMilestoneTemplate(
                 key="automated_tests",

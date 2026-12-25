@@ -2,6 +2,7 @@ import unittest
 from dataclasses import replace
 
 from tests import support
+from bot.roadmap_templates import SKILLS
 from bot.roadmap_templates import SKILLS\nfrom bot.project_templates import (
     TEMPLATES,
     ProjectMilestoneTemplate,
@@ -23,6 +24,17 @@ class ProjectTemplateTests(unittest.TestCase):
             self.assertEqual(len({item.key for item in template.milestones}), len(template.milestones))
             for milestone in template.milestones:
                 self.assertTrue(set(milestone.skill_keys).issubset(SKILLS))
+
+    def test_language_neutral_project_does_not_claim_framework_specific_skills(self):
+        template = get_template("backend_task_api")
+        referenced_skills = {
+            key
+            for milestone in template.milestones
+            for key in milestone.skill_keys
+        }
+        self.assertIn("authentication", referenced_skills)
+        self.assertNotIn("django", referenced_skills)
+        self.assertTrue(referenced_skills.issubset(SKILLS))
 
     def test_template_lookup_and_language_filtering(self):
         self.assertEqual(get_template("backend_task_api").key, "backend_task_api")
