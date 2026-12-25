@@ -149,6 +149,11 @@ def start_project_milestone_sync(
         raise ProjectTransitionError("این مرحله قبلاً تکمیل شده است.")
     if ProjectMilestone.objects.filter(
         project=project,
+        status="in_progress",
+    ).exclude(pk=milestone.pk).exists():
+        raise ProjectTransitionError("مرحلهٔ دیگری از این پروژه در حال انجام است.")
+    if ProjectMilestone.objects.filter(
+        project=project,
         position__lt=milestone.position,
     ).exclude(status="completed").exists():
         raise ProjectTransitionError("برای شروع این مرحله، ابتدا مرحله‌های قبلی را تکمیل کن.")

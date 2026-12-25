@@ -227,6 +227,56 @@ class ProjectLearningServiceTests(unittest.TestCase):
         self.assertEqual(milestone.evidence, "")
         self.assertIsNone(milestone.completed_at)
 
+    def test_database_allows_only_one_in_progress_milestone_per_project(self):
+        project = self._start()
+        milestones = list(project.milestones.all())
+        start_project_milestone_sync(
+            self.user.telegram_id,
+            project.pk,
+            milestones[0].pk,
+        )
+
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                ProjectMilestone.objects.filter(pk=milestones[1].pk).update(
+                    status="in_progress"
+                )
+
+        milestones[1].refresh_from_db()
+        self.assertEqual(milestones[1].status, "pending")
+
+    def test_service_rejects_starting_a_milestone_while_another_is_in_progress(self):
+        project = self._start()
+        milestones = list(project.milestones.all())
+        first = milestones[0]
+        third = milestones[2]
+        first.status = "completed"
+        first.evidence = "Completed the first milestone and verified its acceptance criteria."
+        first.completed_at = timezone.now()
+        first.save(update_fields=("status", "evidence", "completed_at", "updated_at"))
+        third.status = "in_progress"
+        third.save(update_fields=("status", "updated_at"))
+
+        with self.assertRaises(ProjectTransitionError):
+            start_project_milestone_sync(
+                self.user.telegram_id,
+                project.pk,
+                milestones[1].pk,
+            )
+
+    def test_database_rejects_non_positive_template_versions(self):
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                UserProject.objects.create(
+                    user=self.user,
+                    template_key="invalid_version",
+                    template_version=0,
+                    title="Invalid version",
+                    description="Invalid template version must be rejected.",
+                    language="Python",
+                    project_snapshot={},
+                )
+
     def test_pending_milestone_cannot_be_completed_without_starting(self):
         project = self._start()
         milestone = project.milestones.first()

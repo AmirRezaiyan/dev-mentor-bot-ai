@@ -303,8 +303,8 @@ def validate_template(template: ProjectTemplate) -> None:
         raise ProjectTemplateValidationError("Invalid project template type.")
     if not isinstance(template.key, str) or not _TEMPLATE_KEY.fullmatch(template.key):
         raise ProjectTemplateValidationError("Project template key is invalid.")
-    if isinstance(template.version, bool) or not isinstance(template.version, int) or template.version < 1:
-        raise ProjectTemplateValidationError("Project template version must be a positive integer.")
+    if isinstance(template.version, bool) or not isinstance(template.version, int) or not 1 <= template.version <= 32767:
+        raise ProjectTemplateValidationError("Project template version must be between 1 and 32767.")
     if not isinstance(template.title, str) or not template.title.strip() or len(template.title) > 160:
         raise ProjectTemplateValidationError("Project template title is invalid.")
     if not isinstance(template.description, str) or not template.description.strip() or len(template.description) > 2000:

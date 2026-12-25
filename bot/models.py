@@ -480,6 +480,10 @@ class UserProject(models.Model):
                 name="userproject_valid_status",
             ),
             models.CheckConstraint(
+                condition=Q(template_version__gt=0),
+                name="userproject_template_version_positive",
+            ),
+            models.CheckConstraint(
                 condition=(
                     Q(status="completed", completed_at__isnull=False)
                     | Q(status="active", completed_at__isnull=True)
@@ -527,6 +531,11 @@ class ProjectMilestone(models.Model):
             models.UniqueConstraint(
                 fields=("project", "position"),
                 name="unique_project_milestone_position",
+            ),
+            models.UniqueConstraint(
+                fields=("project",),
+                condition=Q(status="in_progress"),
+                name="unique_in_progress_project_milestone",
             ),
             models.CheckConstraint(
                 condition=Q(status__in=("pending", "in_progress", "completed")),
