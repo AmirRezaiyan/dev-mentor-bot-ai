@@ -180,7 +180,7 @@ async def receive_github_url(message: Message, state: FSMContext):
         return
     repo_url = _extract_repo_url(message.text or "")
     if not repo_url:
-        await message.answer("این آدرس را به‌عنوان مخزن GitHub تشخیص ندادم. لینک را به این شکل بفرست: https://github.com/owner/repository")
+        await message.answer("این لینک را به‌عنوان یک مخزن عمومی معتبر GitHub تشخیص ندادم. لینک را به این شکل بفرست: https://github.com/owner/repository")
         return
     user_id = getattr(getattr(message, "from_user", None), "id", None)
     if user_id is None:

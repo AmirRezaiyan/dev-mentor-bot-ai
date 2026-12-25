@@ -26,7 +26,7 @@ def _is_debug_allowed(user_id: int | None) -> bool:
 async def debug_command(message: Message):
     user_id = getattr(message.from_user, "id", None)
     if not _is_debug_allowed(user_id):
-        await message.answer("⛔ این قابلیت برای حساب کاربری تو فعال نیست.")
+        await message.answer("⛔ به این قابلیت دسترسی نداری.")
         return
 
     logger.info("debug_command called by %s", getattr(message.from_user, "id", None))

@@ -210,6 +210,20 @@ class ProjectLearningUITests(unittest.TestCase):
         self.assertIn("جایگزین مدرک قبلی", edit_prompt)
         self.assertIn("وضعیت و تاریخ تکمیل", edit_prompt)
 
+    def test_project_template_levels_are_localized(self):
+        template = SimpleNamespace(
+            title="Project",
+            description="Project description",
+            language="Python",
+            recommended_levels=("junior", "mid", "senior"),
+            estimated_hours=10,
+            milestones=(),
+        )
+        rendered = format_project_template(template)
+        self.assertIn("تازه‌کار (Junior)", rendered)
+        self.assertIn("متوسط (Mid)", rendered)
+        self.assertIn("پیشرفته (Senior)", rendered)
+
     def test_milestone_message_escapes_evidence_and_includes_acceptance_criteria(self):
         project = SimpleNamespace(title="<Private Project>")
         milestone = SimpleNamespace(

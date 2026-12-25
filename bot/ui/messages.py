@@ -476,7 +476,11 @@ def format_project_catalog(templates, active_projects=()) -> str:
 
 
 def format_project_template(template) -> str:
-    level_labels = {"junior": "Junior", "mid": "Mid", "senior": "Senior"}
+    level_labels = {
+        "junior": "تازه‌کار (Junior)",
+        "mid": "متوسط (Mid)",
+        "senior": "پیشرفته (Senior)",
+    }
     levels = "، ".join(level_labels.get(level, level) for level in template.recommended_levels)
     preview_milestones = template.milestones[:6]
     milestones = "\n".join(
