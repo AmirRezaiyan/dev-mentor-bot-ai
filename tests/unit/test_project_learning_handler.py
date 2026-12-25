@@ -150,6 +150,24 @@ class ProjectLearningHandlerTests(unittest.IsolatedAsyncioTestCase):
         await sync_to_async(milestones[1].refresh_from_db)()
         self.assertEqual(milestones[1].status, "pending")
 
+
+    async def test_user_can_start_the_current_milestone_from_telegram_callback(self):
+        project = await self._create_project()
+        milestone = project.milestones.first()
+        message = FakeMessage(self.user.telegram_id)
+        query = FakeCallback(
+            f"pbl:start_milestone:{project.pk}:{milestone.pk}",
+            message,
+            self.user.telegram_id,
+        )
+
+        await project_handler.start_project_milestone_callback(query, FakeState())
+
+        await sync_to_async(milestone.refresh_from_db)()
+        self.assertEqual(milestone.status, "in_progress")
+        self.assertFalse(query.answers[-1][1].get("show_alert", False))
+        self.assertIn("مرحله:", message.edits[-1][0])
+
     async def test_user_can_submit_evidence_and_unlock_next_milestone(self):
         project = await self._create_project()
         milestone = project.milestones.first()

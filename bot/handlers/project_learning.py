@@ -240,7 +240,7 @@ async def start_project_milestone_callback(query: CallbackQuery, state: FSMConte
         await query.answer("ابتدا مدرک مرحلهٔ فعلی را ارسال کن یا /cancel را بزن.", show_alert=True)
         return
     try:
-        _, _, _, project_id, milestone_id = (query.data or "").split(":")
+        _, _, project_id, milestone_id = (query.data or "").split(":")
         project_id, milestone_id = int(project_id), int(milestone_id)
         milestone = await sync_to_async(start_project_milestone_sync)(
             query.from_user.id,
@@ -278,7 +278,7 @@ async def request_project_milestone_evidence_callback(query: CallbackQuery, stat
         await query.answer("ابتدا عملیات فعلی را تمام کن یا /cancel را بزن.", show_alert=True)
         return
     try:
-        _, _, _, project_id, milestone_id = (query.data or "").split(":")
+        _, _, project_id, milestone_id = (query.data or "").split(":")
         project_id, milestone_id = int(project_id), int(milestone_id)
     except (TypeError, ValueError):
         await query.answer("شناسهٔ مرحله معتبر نیست.", show_alert=True)
