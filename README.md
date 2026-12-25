@@ -509,4 +509,4 @@ Each project is stored as a versioned snapshot. Its milestones are ordered and i
 
 Evidence is learner-submitted progress data. It is not an automated code review, repository inspection, or proof that acceptance criteria have been independently verified. Do not submit passwords, API keys, or other secrets as evidence.
 
-The feature is additive: migration `0027_project_based_learning` creates project and milestone tables without changing existing roadmap, challenge, assessment, or spaced-repetition history. Templates are maintained in `bot/project_templates.py`; increment a template version when changing its project specification. Existing project snapshots are not rewritten when a template changes.
+The feature is additive: migrations `0027_project_based_learning` and `0028_project_milestone_evidence_consistency` create the project tables and enforce evidence/status consistency without changing existing roadmap, challenge, assessment, or spaced-repetition history. Templates are maintained in `bot/project_templates.py`; increment a template version when changing its project specification. Existing project snapshots are not rewritten when a template changes.

@@ -1,6 +1,7 @@
 import unittest
 import uuid
 
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 from tests import support
 from bot.models import BotUser, ProjectMilestone, UserProject
@@ -151,6 +152,21 @@ class ProjectLearningServiceTests(unittest.TestCase):
         milestone.refresh_from_db()
         self.assertEqual(milestone.status, "in_progress")
         self.assertEqual(milestone.evidence, "")
+
+    def test_database_rejects_evidence_for_an_uncompleted_milestone(self):
+        project = self._start()
+        milestone = project.milestones.first()
+
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                ProjectMilestone.objects.filter(pk=milestone.pk).update(
+                    evidence="Evidence cannot be stored before completion."
+                )
+
+        milestone.refresh_from_db()
+        self.assertEqual(milestone.status, "pending")
+        self.assertEqual(milestone.evidence, "")
+        self.assertIsNone(milestone.completed_at)
 
     def test_pending_milestone_cannot_be_completed_without_starting(self):
         project = self._start()

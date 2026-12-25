@@ -532,7 +532,11 @@ class ProjectMilestone(models.Model):
             models.CheckConstraint(
                 condition=(
                     Q(status="completed", completed_at__isnull=False, evidence__gt="")
-                    | Q(status__in=("pending", "in_progress"), completed_at__isnull=True)
+                    | Q(
+                        status__in=("pending", "in_progress"),
+                        completed_at__isnull=True,
+                        evidence="",
+                    )
                 ),
                 name="projectmilestone_completion_evidence_matches_status",
             ),
