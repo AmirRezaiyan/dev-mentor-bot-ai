@@ -183,7 +183,7 @@ TEMPLATES: dict[str, ProjectTemplate] = {
                     "Create the storage file when it does not exist.",
                     "Handle malformed data and file errors predictably.",
                 ),
-                skill_keys=("python_fundamentals", "error_handling"),
+                skill_keys=("python_fundamentals", "testing"),
             ),
             ProjectMilestoneTemplate(
                 key="tests_and_readme",

@@ -21,6 +21,8 @@ class ProjectTemplateTests(unittest.TestCase):
         for template in TEMPLATES.values():
             self.assertGreaterEqual(len(template.milestones), 2)
             self.assertEqual(len({item.key for item in template.milestones}), len(template.milestones))
+            for milestone in template.milestones:
+                self.assertTrue(set(milestone.skill_keys).issubset(__import__("bot.roadmap_templates", fromlist=["SKILLS"]).SKILLS))
 
     def test_template_lookup_and_language_filtering(self):
         self.assertEqual(get_template("backend_task_api").key, "backend_task_api")
