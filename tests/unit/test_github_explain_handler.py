@@ -74,7 +74,7 @@ class GitHubExplainHandlerTests(unittest.IsolatedAsyncioTestCase):
         message = FakeMessage(text="/explain_github https://example.com/acme/widget")
         await github_explain.explain_github_command(message)
         self.service.assert_not_awaited()
-        self.assertIn("معتبر", message.answers[-1])
+        self.assertIn("مخزن عمومی معتبر GitHub", message.answers[-1])
 
     async def test_command_without_link_prompts_user(self):
         message = FakeMessage(text="/explain_github")
@@ -97,29 +97,29 @@ class GitHubExplainHandlerTests(unittest.IsolatedAsyncioTestCase):
         await github_explain.catch_github_url(second)
         self.assertEqual(self.service.await_count, 2)
 
-    async def test_missing_from_user_is_rate_limited_safely(self):
+    async def test_missing_from_user_is_denied_safely(self):
         message = FakeMessage(user_id=None, text="https://github.com/acme/widget")
         await github_explain.catch_github_url(message)
         self.service.assert_not_awaited()
-        self.assertIn("صبر", message.answers[-1])
+        self.assertIn("اطلاعات حساب تلگرامت", message.answers[-1])
 
     async def test_command_without_from_user_is_denied_safely(self):
         message = FakeMessage(user_id=None, text="/explain_github https://github.com/acme/widget")
         await github_explain.explain_github_command(message)
         self.service.assert_not_awaited()
-        self.assertIn("صبر", message.answers[-1])
+        self.assertIn("اطلاعات حساب تلگرامت", message.answers[-1])
 
     async def test_service_errors_are_reported_for_both_routes(self):
         self.service.side_effect = RuntimeError("service unavailable")
         command = FakeMessage(user_id=8, text="/explain_github https://github.com/acme/one")
         await github_explain.explain_github_command(command)
-        self.assertTrue(any("خطا" in answer for answer in command.answers))
+        self.assertTrue(any("تحلیل مخزن کامل نشد" in answer for answer in command.answers))
 
         self.service.reset_mock(side_effect=True)
         self.service.side_effect = RuntimeError("service unavailable")
         message = FakeMessage(user_id=9, text="https://github.com/acme/two")
         await github_explain.catch_github_url(message)
-        self.assertTrue(any("خطا" in answer for answer in message.answers))
+        self.assertTrue(any("تحلیل مخزن کامل نشد" in answer for answer in message.answers))
 
     async def test_free_text_repository_failure_keeps_retry_context(self):
         self.service.side_effect = RuntimeError("service unavailable")
@@ -172,7 +172,7 @@ class GitHubExplainHandlerTests(unittest.IsolatedAsyncioTestCase):
         self.service.assert_not_awaited()
         self.assertEqual(state.current, Onboarding.language.state)
         self.assertEqual(state.data["repo_url"], "https://github.com/acme/widget")
-        self.assertIn("منقضی", callback.answers[-1])
+        self.assertIn("دیگر فعال نیست", callback.answers[-1])
 
     async def test_menu_and_help_cancel_the_waiting_github_url_state(self):
         for text in ("/menu", "/help", "❔ راهنما", "لغو عملیات"):

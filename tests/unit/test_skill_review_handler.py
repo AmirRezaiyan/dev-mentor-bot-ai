@@ -88,7 +88,7 @@ class SkillReviewHandlerTests(unittest.IsolatedAsyncioTestCase):
 
         await skill_review.skill_review_callback(query)
         self.assertEqual(len(message.answers), 1)
-        self.assertEqual(query.answers[-1][0], "این مرور قبلاً تکمیل شده است.")
+        self.assertEqual(query.answers[-1][0], "این جلسهٔ مرور قبلاً به پایان رسیده است.")
 
     async def test_generic_cancel_command_cancels_active_review_session(self):
         from bot.services.skill_review_service import start_skill_review_sync

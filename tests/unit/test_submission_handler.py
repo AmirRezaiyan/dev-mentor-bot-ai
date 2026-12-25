@@ -115,7 +115,7 @@ class SubmissionHandlerTests(unittest.IsolatedAsyncioTestCase):
         reviewer_mock.assert_awaited_once()
         database_mocks[-2].assert_not_called()
         self.assertTrue(self.state.cleared)
-        self.assertIn("نمره شما", message.answers[-1])
+        self.assertIn("امتیاز راه‌حل", message.answers[-1])
         self.assertIn("اکنون: 2", message.answers[-1])
 
     async def test_already_completed_submission_skips_expensive_ai(self):
@@ -185,7 +185,7 @@ class SubmissionHandlerTests(unittest.IsolatedAsyncioTestCase):
 
         await submission.handle_submission(message, self.state)
 
-        self.assertIn("چالش‌های بعدی", message.answers[-1])
+        self.assertIn("تمرین‌های بعدی کمی ساده‌تر", message.answers[-1])
         self.assertFalse(self.state.cleared)
 
     async def test_successful_result_notifies_when_difficulty_increases(self):
@@ -209,7 +209,7 @@ class SubmissionHandlerTests(unittest.IsolatedAsyncioTestCase):
 
         await submission.handle_submission(message, self.state)
 
-        self.assertIn("چالش‌های بعدی دشوارتر", message.answers[-1])
+        self.assertIn("تمرین‌های بعدی کمی چالش‌برانگیزتر", message.answers[-1])
 
     async def test_successful_roadmap_challenge_notifies_completion(self):
         database_mocks = self._start_database_mocks()
@@ -232,7 +232,7 @@ class SubmissionHandlerTests(unittest.IsolatedAsyncioTestCase):
 
         await submission.handle_submission(message, self.state)
 
-        self.assertIn("مرحلهٔ مرتبط در مسیر یادگیری تکمیل شد", message.answers[-1])
+        self.assertIn("یک مرحله از مسیر یادگیری‌ات هم تکمیل شد", message.answers[-1])
 
     async def test_malformed_verification_result_releases_claim_without_finalizing(self):
         database_mocks = self._start_database_mocks()
@@ -246,7 +246,7 @@ class SubmissionHandlerTests(unittest.IsolatedAsyncioTestCase):
         database_mocks[-2].assert_called_once()
         database_mocks[-1].assert_not_called()
         self.assertFalse(self.state.cleared)
-        self.assertFalse(any("تبریک" in answer for answer in message.answers))
+        self.assertFalse(any("آفرین" in answer for answer in message.answers))
         self.assertTrue(any("هیچ تلاشی ثبت نشد" in answer for answer in message.answers))
 
     async def test_invalid_verifier_result_is_not_recorded_as_a_failed_attempt(self):
@@ -283,8 +283,8 @@ class SubmissionHandlerTests(unittest.IsolatedAsyncioTestCase):
 
         reviewer_mock.assert_not_awaited()
         self.assertTrue(self.state.cleared)
-        self.assertFalse(any("تبریک" in answer for answer in message.answers))
-        self.assertTrue(any("زنجیره" in answer for answer in message.answers))
+        self.assertFalse(any("آفرین" in answer for answer in message.answers))
+        self.assertTrue(any("روزهای پیاپی تمرین" in answer for answer in message.answers))
 
     async def test_claim_lost_during_finalization_is_not_reported_as_success(self):
         database_mocks = self._start_database_mocks()
@@ -302,7 +302,7 @@ class SubmissionHandlerTests(unittest.IsolatedAsyncioTestCase):
         reviewer_mock.assert_not_awaited()
         database_mocks[-2].assert_called_once()
         self.assertTrue(self.state.cleared)
-        self.assertFalse(any("تبریک" in answer for answer in message.answers))
+        self.assertFalse(any("آفرین" in answer for answer in message.answers))
 
     async def test_missing_user_and_daily_challenge_clear_state_without_ai(self):
         database_mocks = self._start_database_mocks()
@@ -327,7 +327,7 @@ class SubmissionHandlerTests(unittest.IsolatedAsyncioTestCase):
 
         verifier_mock.assert_not_awaited()
         self.assertTrue(self.state.cleared)
-        self.assertTrue(any("چالشی برای امروز" in answer for answer in missing_challenge_message.answers))
+        self.assertTrue(any("تمرینی برای امروز" in answer for answer in missing_challenge_message.answers))
 
     async def test_feedback_failure_does_not_undo_successful_completion(self):
         database_mocks = self._start_database_mocks()
@@ -344,8 +344,8 @@ class SubmissionHandlerTests(unittest.IsolatedAsyncioTestCase):
         database_mocks[-1].assert_called_once()
         database_mocks[-2].assert_not_called()
         self.assertTrue(self.state.cleared)
-        self.assertTrue(any("تبریک" in answer for answer in message.answers))
-        self.assertTrue(any("بازخورد AI فعلاً ممکن نیست" in answer for answer in message.answers))
+        self.assertTrue(any("آفرین" in answer for answer in message.answers))
+        self.assertTrue(any("تولید بازخورد تکمیلی فعلاً ممکن نیست" in answer for answer in message.answers))
 
 
     async def test_claim_is_released_when_fsm_metadata_cannot_be_persisted(self):
@@ -366,7 +366,7 @@ class SubmissionHandlerTests(unittest.IsolatedAsyncioTestCase):
         verifier_mock.assert_not_awaited()
         database_mocks[-1].assert_not_called()
         self.assertTrue(self.state.cleared)
-        self.assertTrue(any("رزرو آزاد شد" in answer for answer in message.answers))
+        self.assertTrue(any("هیچ تلاشی ثبت نشده" in answer for answer in message.answers))
 
     async def test_file_download_failure_is_reported_without_verification(self):
         document = Document(file_id="file-id", file_unique_id="unique-id", file_name="solution.py", file_size=20)
@@ -384,7 +384,7 @@ class SubmissionHandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertIs(bot.download.await_args.args[0], document)
         self.assertEqual(Path(bot.download.await_args.kwargs["destination"]).name, "submission.txt")
         verifier_mock.assert_not_awaited()
-        self.assertTrue(any("قابل خواندن نبود" in answer for answer in message.answers))
+        self.assertTrue(any("نتوانستم فایل را بخوانم" in answer for answer in message.answers))
         self.assertTrue(self.state.cleared)
 
     async def test_declared_oversized_file_is_rejected_before_download(self):
@@ -397,7 +397,7 @@ class SubmissionHandlerTests(unittest.IsolatedAsyncioTestCase):
         await submission.handle_submission(message, self.state)
 
         bot.download.assert_not_awaited()
-        self.assertTrue(any("خیلی بزرگ" in answer for answer in message.answers))
+        self.assertTrue(any("بیشتر از حد مجاز" in answer for answer in message.answers))
         self.assertTrue(self.state.cleared)
 
     async def test_unsupported_file_extension_is_rejected(self):
@@ -452,7 +452,7 @@ class SubmissionHandlerTests(unittest.IsolatedAsyncioTestCase):
 
         release_mock.assert_called_once()
         self.assertTrue(self.state.cleared)
-        self.assertTrue(any("خطایی" in answer for answer in message.answers))
+        self.assertTrue(any("ثبت نتیجه انجام نشد" in answer for answer in message.answers))
 
     async def test_actual_download_size_is_enforced(self):
         async def write_oversized(file, destination=None, **kwargs):
@@ -489,7 +489,7 @@ class SubmissionHandlerTests(unittest.IsolatedAsyncioTestCase):
         database_mocks[-1].assert_not_called()
         database_mocks[-2].assert_called_once()
         self.assertTrue(self.state.cleared)
-        self.assertTrue(any("خطایی" in answer for answer in message.answers))
+        self.assertTrue(any("هنگام بررسی کد مشکلی پیش آمد" in answer for answer in message.answers))
 
     async def test_unsupported_submission_message_uses_submission_keyboard(self):
         message = FakeMessage(text=None)

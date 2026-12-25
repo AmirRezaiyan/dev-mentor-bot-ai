@@ -364,7 +364,7 @@ class ProjectLearningServiceTests(unittest.TestCase):
         first.evidence = "Completed the first milestone and verified its acceptance criteria."
         first.evidence_type = "text"
         first.completed_at = timezone.now()
-        first.save(update_fields=("status", "evidence", "completed_at", "updated_at"))
+        first.save(update_fields=("status", "evidence", "evidence_type", "completed_at", "updated_at"))
         third.status = "in_progress"
         third.save(update_fields=("status", "updated_at"))
 

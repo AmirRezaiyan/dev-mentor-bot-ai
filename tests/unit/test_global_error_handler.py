@@ -25,7 +25,7 @@ class GlobalErrorHandlerTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertTrue(handled)
         message.answer.assert_awaited_once()
-        self.assertIn("خطای پیش‌بینی‌نشده", message.answer.await_args.args[0])
+        self.assertIn("در انجام این کار مشکلی پیش آمد", message.answer.await_args.args[0])
         self.assertNotIn("private code", message.answer.await_args.args[0])
 
     async def test_callback_exception_is_acknowledged_with_safe_alert(self):
@@ -67,7 +67,7 @@ class GlobalErrorHandlerTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertTrue(handled)
         chat_message.answer.assert_awaited_once()
-        self.assertIn("خطا", chat_message.answer.await_args.args[0])
+        self.assertIn("انجام این درخواست کامل نشد", chat_message.answer.await_args.args[0])
         self.assertNotIn("private details", chat_message.answer.await_args.args[0])
 
 

@@ -108,7 +108,7 @@ class CodeReviewHandlerTests(unittest.IsolatedAsyncioTestCase):
             message = FakeMessage()
             await code_review.start_code_review(message, state)
         self.assertEqual(state.current, "existing")
-        self.assertIn("رزرو ارسال قبلی", message.answers[0][0])
+        self.assertIn("ارسال قبلی هنوز در حال پردازش است", message.answers[0][0])
 
 
     async def test_document_with_unknown_size_is_rejected_without_download(self):
@@ -122,7 +122,7 @@ class CodeReviewHandlerTests(unittest.IsolatedAsyncioTestCase):
             await code_review.handle_code_review_input(message, state)
         message.bot.download.assert_not_awaited()
         self.assertEqual(state.current, CodeReviewSubmission.awaiting_code)
-        self.assertIn("قابل خواندن نیست", message.answers[0][0])
+        self.assertIn("نتوانستم محتوای فایل را بخوانم", message.answers[0][0])
 
 
 if __name__ == "__main__":

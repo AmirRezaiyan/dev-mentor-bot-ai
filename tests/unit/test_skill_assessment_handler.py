@@ -68,7 +68,7 @@ class SkillAssessmentHandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(state.cleared)
         self.assertEqual(len(message.answers), 1)
         self.assertIn("پرسش ۱ از ۱۲", message.answers[0][0])
-        self.assertIn("سؤال دوم هر مهارت", message.answers[0][0])
+        self.assertIn("پرسش دوم هر مهارت", message.answers[0][0])
         self.assertEqual(
             await sync_to_async(SkillAssessmentRun.objects.filter(user=self.user, status="active").count)(),
             1,
@@ -85,7 +85,7 @@ class SkillAssessmentHandlerTests(unittest.IsolatedAsyncioTestCase):
             await skill_assessment.start_skill_assessment(message, state)
         self.assertFalse(state.cleared)
         start.assert_not_called()
-        self.assertIn("رزرو ارسال قبلی", message.answers[0][0])
+        self.assertIn("ارسال قبلی هنوز در حال پردازش است", message.answers[0][0])
 
     async def test_final_callback_shows_adaptive_assessment_completion(self):
         session = await sync_to_async(start_skill_assessment_sync)(self.user.telegram_id)
@@ -123,7 +123,7 @@ class SkillAssessmentHandlerTests(unittest.IsolatedAsyncioTestCase):
         # Repeated taps on the old final-question buttons cannot resend the result.
         await skill_assessment.skill_assessment_callback(query)
         self.assertEqual(len(message.answers), 1)
-        self.assertEqual(query.answers[-1][0], "این آزمون قبلاً تکمیل شده است.")
+        self.assertEqual(query.answers[-1][0], "این جلسه قبلاً به پایان رسیده است. نتیجهٔ آن در سابقه‌ات ثبت شده.")
         self.assertEqual(message.edit_reply_markup.await_count, 2)
 
     async def test_stale_question_callback_does_not_duplicate_the_current_question(self):
@@ -145,7 +145,7 @@ class SkillAssessmentHandlerTests(unittest.IsolatedAsyncioTestCase):
         # the already-delivered next question is not sent a second time.
         await skill_assessment.skill_assessment_callback(query)
         self.assertEqual(len(message.answers), 1)
-        self.assertEqual(query.answers[-1][0], "این پرسش قبلاً پاسخ داده شده است.")
+        self.assertEqual(query.answers[-1][0], "به این پرسش قبلاً پاسخ داده‌ای. پرسش بعدی را ادامه بده.")
         self.assertEqual(message.edit_reply_markup.await_count, 2)
 
     async def test_inline_cancel_button_cancels_assessment_session(self):
@@ -164,7 +164,7 @@ class SkillAssessmentHandlerTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(run.status, "cancelled")
         self.assertEqual(query.answers, [("آزمون لغو شد.", {})])
-        self.assertIn("سنجش مهارت لغو شد", message.answers[0][0])
+        self.assertIn("سنجش مهارت متوقف شد", message.answers[0][0])
 
     async def test_cancel_command_cancels_only_the_calling_users_session(self):
         session = await sync_to_async(start_skill_assessment_sync)(self.user.telegram_id)

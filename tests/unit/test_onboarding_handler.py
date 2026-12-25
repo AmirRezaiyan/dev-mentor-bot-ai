@@ -307,7 +307,7 @@ class OnboardingHandlerTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(onboarding, "update_user_field", AsyncMock()) as save:
             await onboarding.goal_handler(message, state)
             save.assert_not_awaited()
-        self.assertIn("دقیق‌تر کردن", message.answers[-1][0])
+        self.assertIn("دقیق‌تر شدن هدفت", message.answers[-1][0])
         self.assertNotIn("درآمد", message.answers[-1][0])
         self.assertEqual((await state.get_data())["goal_clarification_kind"], "general")
 
@@ -318,7 +318,7 @@ class OnboardingHandlerTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(onboarding, "update_user_field", AsyncMock()) as save:
             await onboarding.goal_handler(message, state)
         save.assert_not_awaited()
-        self.assertIn("هنوز کلی است", message.answers[-1][0])
+        self.assertIn("هنوز مشخص نیست", message.answers[-1][0])
 
     async def test_long_clarification_is_not_saved_if_combined_goal_exceeds_field_limit(self):
         state = FakeState(Onboarding.goal.state)
@@ -351,7 +351,7 @@ class OnboardingHandlerTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(onboarding, "update_user_field", AsyncMock(side_effect=RuntimeError("db failure"))):
             await onboarding.goal_handler(message, state)
         self.assertEqual(state.value, Onboarding.goal.state)
-        self.assertIn("ذخیره انجام نشد", message.answers[-1][0])
+        self.assertIn("ذخیرهٔ هدف انجام نشد", message.answers[-1][0])
         self.assertNotIn("پروفایلت تکمیل شد", message.answers[-1][0])
         self.assertEqual(
             message.answers[-1][1]["reply_markup"].inline_keyboard[0][0].callback_data,

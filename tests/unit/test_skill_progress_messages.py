@@ -23,7 +23,7 @@ class SkillProgressMessageTests(unittest.TestCase):
         )
         message = format_skill_progress([item])
         self.assertIn("Testing", message)
-        self.assertIn("72%", message)
+        self.assertIn("۷۲٪", message)
         self.assertIn("28%", message)
         self.assertIn("در حال بهبود", message)
         self.assertIn("\n", message)

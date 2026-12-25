@@ -63,7 +63,7 @@ class NavigationHandlerTests(unittest.IsolatedAsyncioTestCase):
 
         await start.start_handler(message, FakeState())
 
-        self.assertIn("نتوانستم پروفایلت", message.answers[-1][0])
+        self.assertIn("بارگذاری پروفایلت انجام نشد", message.answers[-1][0])
 
     async def test_start_resumes_incomplete_profile_at_correct_step(self):
         user = SimpleNamespace(primary_language="Python", experience_level=None, goal=None)
@@ -140,7 +140,7 @@ class NavigationHandlerTests(unittest.IsolatedAsyncioTestCase):
         await my_attempts._show_progress(message, 73)
 
         text, kwargs = message.answers[0][2].edits[-1]
-        self.assertIn("هنوز تلاشی ثبت نشده", text)
+        self.assertIn("هنوز تمرینی ثبت نکرده‌ای", text)
         self.assertEqual(kwargs["parse_mode"], "HTML")
         self.assertNotIn("reply_markup", kwargs)
 
