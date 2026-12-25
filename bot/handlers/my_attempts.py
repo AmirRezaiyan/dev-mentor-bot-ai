@@ -15,14 +15,14 @@ router = Router()
 
 async def _show_progress(message: Message, user_id: int):
     try:
-        status = await message.answer("⏳ پیشرفتت را بارگذاری می‌کنم…")
+        status = await message.answer("⏳ دارم سابقهٔ تمرین‌هایت را آماده می‌کنم…")
     except Exception:
         logger.exception("Could not send progress status user_id=%s", user_id)
         status = None
     try:
         user = await sync_to_async(lambda: BotUser.objects.filter(telegram_id=user_id).first())()
         if not user:
-            text = "برای شروع ثبت پیشرفت، /start را بزن و پروفایلت را کامل کن."
+            text = "برای ثبت و نمایش پیشرفت، ابتدا پروفایلت را با /start کامل کن."
             markup = main_menu_keyboard()
         else:
             attempts = await get_last_attempts(user.telegram_id, limit=10)
@@ -38,7 +38,7 @@ async def _show_progress(message: Message, user_id: int):
         await message.answer(text, parse_mode="HTML", reply_markup=markup)
     except Exception:
         logger.exception("Could not load progress for user_id=%s", user_id)
-        text = "فعلاً نتوانستم پیشرفتت را بارگذاری کنم. کمی بعد دوباره تلاش کن."
+        text = "فعلاً نمایش سابقهٔ تمرین‌ها ممکن نیست. کمی بعد دوباره تلاش کن؛ اطلاعاتت حفظ شده است."
         if status:
             try:
                 await status.edit_text(text)
@@ -53,7 +53,7 @@ async def _show_progress(message: Message, user_id: int):
 async def my_attempts_handler(message: Message):
     user_id = getattr(getattr(message, "from_user", None), "id", None)
     if user_id is None:
-        await message.answer("شناسهٔ کاربری در دسترس نیست. لطفاً دوباره تلاش کن.")
+        await message.answer("به اطلاعات حساب تلگرامت دسترسی ندارم. دوباره تلاش کن.")
         return
     await _show_progress(message, user_id)
 

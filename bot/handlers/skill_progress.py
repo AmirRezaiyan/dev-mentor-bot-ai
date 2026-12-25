@@ -21,7 +21,7 @@ async def _show_skill_progress(message: Message, telegram_id: int):
         )()
         if user is None:
             await message.answer(
-                "برای مشاهدهٔ مهارت‌ها ابتدا /start را بزن و پروفایلت را کامل کن.",
+                "برای دیدن وضعیت مهارت‌ها، ابتدا پروفایلت را با /start کامل کن.",
                 reply_markup=main_menu_keyboard(),
             )
             return
@@ -34,7 +34,7 @@ async def _show_skill_progress(message: Message, telegram_id: int):
     except Exception:
         logger.exception("Could not load skill progress for telegram user_id=%s", telegram_id)
         await message.answer(
-            "فعلاً نتوانستم وضعیت مهارت‌ها را بارگذاری کنم. کمی بعد دوباره تلاش کن.",
+            "فعلاً نمایش وضعیت مهارت‌ها ممکن نیست. کمی بعد دوباره تلاش کن؛ اطلاعات قبلی‌ات حفظ شده است.",
             reply_markup=main_menu_keyboard(),
         )
 
@@ -44,6 +44,6 @@ async def _show_skill_progress(message: Message, telegram_id: int):
 async def skill_progress_handler(message: Message):
     telegram_id = getattr(getattr(message, "from_user", None), "id", None)
     if telegram_id is None:
-        await message.answer("شناسهٔ کاربری در دسترس نیست. لطفاً دوباره تلاش کن.")
+        await message.answer("به اطلاعات حساب تلگرامت دسترسی ندارم. دوباره تلاش کن.")
         return
     await _show_skill_progress(message, telegram_id)

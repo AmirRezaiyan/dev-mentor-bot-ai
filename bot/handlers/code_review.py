@@ -28,22 +28,22 @@ def _get_user(telegram_id: int):
 async def start_code_review(message: Message, state: FSMContext):
     telegram_id = getattr(getattr(message, "from_user", None), "id", None)
     if telegram_id is None:
-        await message.answer("شناسهٔ کاربری در دسترس نیست.")
+        await message.answer("به اطلاعات حساب تلگرامت دسترسی ندارم.")
         return
     user = await _get_user(telegram_id)
     if user is None:
-        await message.answer("برای شروع، ابتدا /start را بزن و پروفایلت را تکمیل کن.", reply_markup=main_menu_keyboard())
+        await message.answer("برای استفاده از این بخش، ابتدا پروفایلت را با /start کامل کن.", reply_markup=main_menu_keyboard())
         return
     cleanup = await clear_active_submission_state(state, telegram_id)
     if cleanup is False:
-        await message.answer("رزرو ارسال قبلی هنوز آزاد نشده است؛ بررسی کد شروع نشد. کمی بعد دوباره تلاش کن.")
+        await message.answer("یک ارسال قبلی هنوز در حال پردازش است؛ بررسی کد شروع نشد. کمی بعد دوباره تلاش کن.")
         return
     await state.clear()
     await state.set_state(CodeReviewSubmission.awaiting_code)
     await state.update_data(review_language=user.primary_language or "Unknown", review_experience=user.experience_level or "junior")
     await message.answer(
-        "کد موردنظرت را به‌صورت پیام متنی یا فایل متنی ارسال کن. کد اجرا نمی‌شود؛ فقط بررسی ایستا انجام می‌دهم.\n\n"
-        "برای لغو، دکمهٔ «لغو عملیات» یا /cancel را بزن.",
+        "کدی را که می‌خواهی بررسی شود در پیام بعدی بفرست یا فایل متنی آن را بارگذاری کن. کد اجرا نمی‌شود؛ فقط ساختار و محتوایش را بررسی می‌کنم.\n\n"
+        "برای انصراف، دکمهٔ «لغو عملیات» یا فرمان /cancel را بزن.",
         reply_markup=submission_keyboard(),
     )
 
@@ -52,13 +52,13 @@ async def start_code_review(message: Message, state: FSMContext):
 @router.message(StateFilter(CodeReviewSubmission.awaiting_code), F.text == CANCEL_BUTTON)
 async def cancel_code_review(message: Message, state: FSMContext):
     await state.clear()
-    await message.answer("درخواست بررسی کد لغو شد.", reply_markup=main_menu_keyboard())
+    await message.answer("درخواست بررسی کد لغو شد؛ هر زمان خواستی می‌توانی دوباره شروع کنی.", reply_markup=main_menu_keyboard())
 
 
 @router.message(StateFilter(CodeReviewSubmission.awaiting_code), Command("menu", "help"))
 async def leave_code_review_for_menu(message: Message, state: FSMContext):
     await state.clear()
-    await message.answer("بررسی کد لغو شد. از منوی اصلی یک بخش را انتخاب کن.", reply_markup=main_menu_keyboard())
+    await message.answer("بررسی کد متوقف شد. از منوی پایین، بخش موردنظرت را انتخاب کن.", reply_markup=main_menu_keyboard())
 
 
 @router.message(StateFilter(CodeReviewSubmission.awaiting_code), (F.text & ~F.text.startswith("/")) | F.document)
@@ -68,25 +68,25 @@ async def handle_code_review_input(message: Message, state: FSMContext):
         extension = os.path.splitext(filename)[1].lower()
         if extension not in ALLOWED_SUBMISSION_EXTENSIONS:
             await message.answer(
-                "نوع فایل پشتیبانی نمی‌شود. فایل کد را با پسوند متنی معتبر مثل .py یا .js بفرست."
+                "این نوع فایل پشتیبانی نمی‌شود. فایل کد را با پسوندی مثل .py یا .js بفرست، یا کد را مستقیماً در پیام قرار بده."
             )
             return
         if is_payload_too_large(getattr(message.document, "file_size", None), None):
-            await message.answer("حجم فایل بیش از حد مجاز است. حداکثر ۲۰۰ کیلوبایت بفرست.")
+            await message.answer("حجم فایل بیشتر از حد مجاز است. لطفاً فایلی کوچک‌تر از ۲۰۰ کیلوبایت بفرست.")
             return
         code = await _read_document_text(message)
     else:
         code = message.text or ""
     if not isinstance(code, str) or not code.strip():
-        await message.answer("متن کد قابل خواندن نیست. کد را به‌صورت متن یا فایل UTF-8 بفرست.")
+        await message.answer("نتوانستم محتوای فایل را بخوانم. کد را مستقیماً در پیام قرار بده یا فایل متنی با کدگذاری UTF-8 بفرست.")
         return
     if len(code) > MAX_CODE_REVIEW_INPUT_CHARS:
-        await message.answer("حجم کد بیش از حد مجاز است. حداکثر ۲۰۰ هزار نویسه بفرست.")
+        await message.answer("کد از حد مجاز طولانی‌تر است. لطفاً نسخه‌ای کوتاه‌تر از ۲۰۰ هزار نویسه بفرست.")
         return
     telegram_id = getattr(getattr(message, "from_user", None), "id", None)
     if telegram_id is None:
         await state.clear()
-        await message.answer("شناسهٔ کاربری در دسترس نیست.")
+        await message.answer("به اطلاعات حساب تلگرامت دسترسی ندارم.")
         return
     data = await state.get_data()
     language = data.get("review_language") or "Unknown"
@@ -94,11 +94,11 @@ async def handle_code_review_input(message: Message, state: FSMContext):
     user = await _get_user(telegram_id)
     if user is None:
         await state.clear()
-        await message.answer("پروفایل پیدا نشد. دوباره /start را بزن.")
+        await message.answer("پروفایلی برای این حساب پیدا نکردم. برای ساخت یا تکمیل آن /start را بزن.")
         return
     await state.clear()
     try:
-        status = await message.answer("⏳ کد را بررسی می‌کنم…")
+        status = await message.answer("⏳ دارم کد را بررسی می‌کنم…")
         report = await review_standalone_code(user.pk, telegram_id, code, language, experience)
         text = format_standalone_code_review(report)
         try:
@@ -110,9 +110,9 @@ async def handle_code_review_input(message: Message, state: FSMContext):
         await message.answer(str(exc), reply_markup=main_menu_keyboard())
     except Exception:
         logger.exception("Standalone code review failed for telegram_id=%s", telegram_id)
-        await message.answer("بررسی کد کامل نشد. کمی بعد دوباره تلاش کن.", reply_markup=main_menu_keyboard())
+        await message.answer("بررسی کد کامل نشد. کد و فایل اصلی تغییر نکرده‌اند؛ کمی بعد دوباره تلاش کن.", reply_markup=main_menu_keyboard())
 
 
 @router.message(StateFilter(CodeReviewSubmission.awaiting_code))
 async def unsupported_code_review_input(message: Message):
-    await message.answer("لطفاً کد را به‌صورت پیام متنی یا فایل ارسال کن؛ برای لغو /cancel را بزن.")
+    await message.answer("کد را در پیام بعدی قرار بده یا فایل متنی آن را ارسال کن. برای انصراف /cancel را بزن.")

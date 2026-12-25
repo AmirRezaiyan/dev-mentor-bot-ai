@@ -76,17 +76,17 @@ async def _cancel_submission(message: Message, state: FSMContext) -> bool:
 @router.message(StateFilter(ChallengeSubmission.awaiting_submission), F.text == CANCEL_BUTTON)
 async def cancel_submission(message: Message, state: FSMContext):
     if not await _cancel_submission(message, state):
-        await message.answer("لغو انجام نشد؛ رزرو ارسال هنوز آزاد نشده است. کمی بعد دوباره تلاش کن.")
+        await message.answer("هنوز نتوانستم ارسال را با اطمینان لغو کنم. وضعیت فعلی حفظ شده؛ کمی بعد دوباره تلاش کن.")
         return
-    await message.answer("ارسال راه‌حل لغو شد.", reply_markup=main_menu_keyboard())
+    await message.answer("ارسال پاسخ تمرین لغو شد؛ می‌توانی هر زمان خواستی دوباره شروع کنی.", reply_markup=main_menu_keyboard())
 
 
 @router.message(StateFilter(ChallengeSubmission.awaiting_submission), Command("menu", "help"))
 async def leave_submission_for_menu(message: Message, state: FSMContext):
     if not await _cancel_submission(message, state):
-        await message.answer("هنوز نتوانستم رزرو ارسال را آزاد کنم؛ برای جلوگیری از ثبت ناقص، وضعیت فعلی حفظ شد. کمی بعد دوباره تلاش کن.")
+        await message.answer("ارسال هنوز کامل متوقف نشده است. برای جلوگیری از ثبت ناقص، وضعیت فعلی حفظ شده؛ کمی بعد دوباره تلاش کن.")
         return
-    await message.answer("ارسال راه‌حل لغو شد. اگر بعداً خواستی ادامه بدهی، /challenge_done را بزن.", reply_markup=main_menu_keyboard())
+    await message.answer("ارسال پاسخ تمرین لغو شد؛ می‌توانی هر زمان خواستی دوباره شروع کنی. اگر بعداً خواستی ادامه بدهی، /challenge_done را بزن.", reply_markup=main_menu_keyboard())
 
 
 @router.message(StateFilter(ChallengeSubmission.awaiting_submission), (F.text & ~F.text.startswith("/")) | F.document)
@@ -115,30 +115,30 @@ async def handle_submission(message: Message, state: FSMContext):
 
     user_id = getattr(getattr(message, "from_user", None), "id", None)
     if user_id is None:
-        await answer_and_clear("⚠️ شناسه کاربر در دسترس نیست. لطفاً دوباره تلاش کن.")
+        await answer_and_clear("⚠️ به اطلاعات حساب تلگرامت دسترسی ندارم. دوباره تلاش کن.")
         return
 
     if message.document:
         filename = getattr(message.document, "file_name", None) or ""
         extension = os.path.splitext(filename)[1].lower()
         if extension not in ALLOWED_SUBMISSION_EXTENSIONS:
-            await answer_and_clear("نوع فایل پشتیبانی نمی‌شود. فایل متنی یا کد با پسوند مجاز بفرست، یا /challenge_done را دوباره اجرا کن.")
+            await answer_and_clear("این نوع فایل پشتیبانی نمی‌شود. فایل کد را با یکی از پسوندهای مجاز بفرست یا کد را مستقیماً در پیام قرار بده.")
             return
 
     try:
         user = await sync_to_async(lambda: BotUser.objects.filter(telegram_id=user_id).first())()
     except Exception as exc:
         logger.exception("Failed to load submission user: %s", exc)
-        await answer_and_clear("❌ خطایی هنگام دریافت اطلاعات کاربر رخ داد.")
+        await answer_and_clear("فعلاً نتوانستم اطلاعات حسابت را بخوانم. ارسال ثبت نشد؛ کمی بعد دوباره تلاش کن.")
         return
     if not user:
-        await answer_and_clear("⚠️ کاربری پیدا نشد. ابتدا /start بزن.")
+        await answer_and_clear("حساب کاربری پیدا نشد. برای ساخت یا تکمیل پروفایل /start را بزن.")
         return
 
     chat_id = getattr(getattr(message, "chat", None), "id", None)
     message_id = getattr(message, "message_id", None)
     if not isinstance(chat_id, int) or isinstance(chat_id, bool) or not isinstance(message_id, int) or isinstance(message_id, bool):
-        await answer_and_clear("شناسهٔ پیام در دسترس نیست. لطفاً ارسال راه‌حل را دوباره شروع کن.")
+        await answer_and_clear("شناسهٔ این پیام در دسترس نیست؛ برای جلوگیری از ثبت ناقص، ارسال را دوباره با /challenge_done شروع کن.")
         return
 
     submission_text = None
@@ -147,15 +147,15 @@ async def handle_submission(message: Message, state: FSMContext):
     elif message.document:
         size = getattr(message.document, "file_size", None)
         if is_payload_too_large(size, None):
-            await answer_and_clear("❌ فایل خیلی بزرگ است. لطفاً فایل‌های متنی کوچکتر از 200KB ارسال کنید.")
+            await answer_and_clear("حجم فایل بیشتر از حد مجاز است. لطفاً فایلی کوچک‌تر از ۲۰۰ کیلوبایت بفرست.")
             return
         submission_text = await _read_document_text(message)
         if not submission_text:
-            await answer_and_clear("فایل قابل خواندن نبود — لطفاً کد را به صورت متن (paste) یا فایل متنی ارسال کن.")
+            await answer_and_clear("نتوانستم فایل را بخوانم. کد را مستقیماً در پیام قرار بده یا فایل متنی UTF-8 بفرست.")
             return
 
     if not submission_text or not submission_text.strip():
-        await answer_and_clear("متن کدی پیدا نشد. لطفاً کد را به صورت متن ارسال کن یا یک فایل متنی آپلود کن.")
+        await answer_and_clear("متنی برای بررسی پیدا نکردم. کد را در پیام قرار بده یا یک فایل متنی بارگذاری کن.")
         return
 
     today = timezone.localdate()
@@ -163,10 +163,10 @@ async def handle_submission(message: Message, state: FSMContext):
         dc = await sync_to_async(lambda: DailyChallenge.objects.filter(user=user, date=today).first())()
     except Exception as exc:
         logger.exception("Failed to load today's challenge: %s", exc)
-        await answer_and_clear("❌ خطایی هنگام دریافت چالش امروز رخ داد.")
+        await answer_and_clear("فعلاً نتوانستم تمرین امروز را بارگذاری کنم. کمی بعد دوباره تلاش کن.")
         return
     if not dc:
-        await answer_and_clear("خطا: چالشی برای امروز پیدا نشد. لطفاً ابتدا /daily_challenge را امتحان کن.")
+        await answer_and_clear("تمرینی برای امروز پیدا نکردم. ابتدا /daily_challenge را بزن تا تمرین آماده شود.")
         return
 
     try:
@@ -175,32 +175,32 @@ async def handle_submission(message: Message, state: FSMContext):
         )()
     except Exception as exc:
         logger.exception("Failed to check today's submission: %s", exc)
-        await answer_and_clear("❌ خطایی هنگام بررسی وضعیت چالش رخ داد.")
+        await answer_and_clear("فعلاً نتوانستم وضعیت تمرین را بررسی کنم. کمی بعد دوباره تلاش کن.")
         return
     if already_completed:
-        await answer_and_clear("✅ تلاش امروز قبلاً ثبت شده است. برای مشاهده تاریخچه از /my_attempts استفاده کنید.")
+        await answer_and_clear("✅ پاسخ امروزت قبلاً ثبت شده است. برای دیدن نتیجه، بخش «پیشرفت من» یا /my_attempts را باز کن.")
         return
 
     try:
         event_already_processed = await sync_to_async(has_processed_submission_event)(chat_id, message_id)
     except Exception as exc:
         logger.exception("Failed to check submission event idempotency: %s", exc)
-        await answer_and_clear("❌ خطایی هنگام بررسی پیام رخ داد. لطفاً دوباره تلاش کن.")
+        await answer_and_clear("بررسی این پیام انجام نشد. کد را در یک پیام تازه بفرست تا دوباره تلاش کنیم.")
         return
     if event_already_processed:
-        await update_progress("این پیام قبلاً بررسی شده است؛ برای تلاش تازه، کد را در پیام جدید بفرست.")
+        await update_progress("این پیام قبلاً بررسی شده است. برای ارسال دوباره، کد را در یک پیام تازه بفرست.")
         return
 
     try:
         claim_token = await sync_to_async(acquire_submission_claim)(user, today)
     except Exception as exc:
         logger.exception("Failed to reserve daily submission: %s", exc)
-        await answer_and_clear("❌ خطایی هنگام آماده‌سازی ثبت تلاش رخ داد.")
+        await answer_and_clear("فعلاً نتوانستم ارسال را آماده کنم. هیچ تلاشی ثبت نشده؛ دوباره تلاش کن.")
         return
     if claim_token is None:
         # Another handler owns the active submission claim. Preserve the shared
         # FSM state so this duplicate/concurrent update cannot cancel that flow.
-        await update_progress("⏳ ارسال امروز در حال بررسی است. لطفاً کمی صبر کنید.")
+        await update_progress("⏳ پاسخ امروزت در حال بررسی است. لطفاً تا پایان بررسی، پیام دیگری نفرست.")
         return
 
     async def release_claim():
@@ -222,14 +222,14 @@ async def handle_submission(message: Message, state: FSMContext):
         except Exception:
             logger.exception("Could not clear submission FSM after metadata persistence failed user_id=%s", user_id)
         try:
-            await message.answer("ارسال راه‌حل آماده نشد؛ رزرو آزاد شد و هیچ تلاشی ثبت نشد. دوباره /challenge_done را بزن.")
+            await message.answer("آماده‌سازی ارسال کامل نشد و هیچ تلاشی ثبت نشد. دوباره /challenge_done را بزن.")
         except Exception:
             logger.exception("Could not report submission setup failure user_id=%s", user_id)
         return
 
     try:
         progress_message = await message.answer(
-            "⏳ راه‌حل دریافت شد؛ در حال بررسی و ثبت نتیجه…\nبرای لغو، «لغو عملیات» را بزن.",
+            "⏳ کدت دریافت شد؛ دارم آن را بررسی می‌کنم و نتیجه را آماده می‌کنم…\nبرای انصراف، «لغو عملیات» را بزن.",
         )
     except Exception as exc:
         logger.exception("Failed to send submission progress message user_id=%s", user_id)
@@ -242,7 +242,7 @@ async def handle_submission(message: Message, state: FSMContext):
     except Exception as exc:
         logger.exception("verify_submission error: %s", exc)
         await release_claim()
-        await answer_and_clear("⚠️ خطایی هنگام بررسی کد رخ داد — بعداً تلاش کن.")
+        await answer_and_clear("هنگام بررسی کد مشکلی پیش آمد؛ هیچ نتیجه‌ای ثبت نشد. کمی بعد دوباره تلاش کن.")
         return
 
     if (
@@ -265,7 +265,7 @@ async def handle_submission(message: Message, state: FSMContext):
     reason = verdict.get("reason", "")
     if not math.isfinite(score) or not 0 <= score <= 1:
         await release_claim()
-        await answer_and_clear("⚠️ پاسخ بررسی کد معتبر نبود — لطفاً دوباره تلاش کن.")
+        await answer_and_clear("نتیجهٔ بررسی معتبر نبود و ثبت نشد. لطفاً کمی بعد دوباره تلاش کن.")
         return
     if not isinstance(reason, str):
         reason = str(reason)
@@ -280,13 +280,13 @@ async def handle_submission(message: Message, state: FSMContext):
             await release_claim()
             failure_result = {}
         if failure_result.get("error") == "already_completed":
-            await answer_and_clear("✅ تلاش امروز قبلاً ثبت شده است. برای مشاهده تاریخچه از /my_attempts استفاده کنید.")
+            await answer_and_clear("✅ پاسخ امروزت قبلاً ثبت شده است. برای دیدن نتیجه، بخش «پیشرفت من» یا /my_attempts را باز کن.")
             return
         if failure_result.get("error") == "claim_lost":
-            await update_progress("⏳ زمان بررسی این ارسال به پایان رسیده است؛ لطفاً دوباره ارسال کنید.")
+            await update_progress("زمان بررسی این ارسال به پایان رسید. کد را دوباره بفرست تا از نو بررسی شود.")
             return
         if failure_result.get("error") == "duplicate_event":
-            await update_progress("این پیام قبلاً بررسی شده است؛ برای تلاش تازه، کد را در پیام جدید بفرست.")
+            await update_progress("این پیام قبلاً بررسی شده است. برای ارسال دوباره، کد را در یک پیام تازه بفرست.")
             return
 
         failure_message = (
@@ -316,7 +316,7 @@ async def handle_submission(message: Message, state: FSMContext):
             except Exception:
                 logger.exception("Skill-gap review failed after rejected submission user_id=%s", user_id)
         if failure_result.get("difficulty_change") == "decreased":
-            failure_message += "\n\nبا هم مبانی را تقویت می‌کنیم؛ چالش‌های بعدی کمی ساده‌تر خواهند بود تا با اطمینان بیشتری پیش بروی."
+            failure_message += "\n\nفعلاً بهتر است چند مبحث پایه را بیشتر تمرین کنیم؛ تمرین‌های بعدی کمی ساده‌تر می‌شوند تا با تسلط بیشتری جلو بروی."
         await update_progress(failure_message)
         return
 
@@ -327,57 +327,57 @@ async def handle_submission(message: Message, state: FSMContext):
     except Exception as exc:
         logger.exception("Failed to record challenge attempt: %s", exc)
         await release_claim()
-        await answer_and_clear("❌ خطایی هنگام ثبت تلاش رخ داد.")
+        await answer_and_clear("ثبت نتیجه انجام نشد. وضعیت فعلی حفظ شده؛ کمی بعد دوباره تلاش کن.")
         return
     if not isinstance(result, dict):
         await release_claim()
-        await answer_and_clear("❌ پاسخ ثبت تلاش معتبر نبود.")
+        await answer_and_clear("نتیجهٔ ثبت تمرین معتبر نبود؛ هیچ تغییری در سابقه ایجاد نشد. دوباره تلاش کن.")
         return
     if result.get("error"):
         await release_claim()
         if result["error"] == "claim_lost":
-            await answer_and_clear("⏳ زمان بررسی این ارسال به پایان رسیده است؛ لطفاً دوباره ارسال کنید.")
+            await answer_and_clear("زمان بررسی این ارسال به پایان رسید. کد را دوباره بفرست تا از نو بررسی شود.")
         elif result["error"] == "already_completed":
-            await answer_and_clear("✅ تلاش امروز قبلاً ثبت شده است. برای مشاهده تاریخچه از /my_attempts استفاده کنید.")
+            await answer_and_clear("✅ پاسخ امروزت قبلاً ثبت شده است. برای دیدن نتیجه، بخش «پیشرفت من» یا /my_attempts را باز کن.")
         elif result["error"] == "duplicate_event":
-            await update_progress("این پیام قبلاً بررسی شده است؛ برای تلاش تازه، کد را در پیام جدید بفرست.")
+            await update_progress("این پیام قبلاً بررسی شده است. برای ارسال دوباره، کد را در یک پیام تازه بفرست.")
         else:
-            await answer_and_clear("❌ خطایی هنگام ثبت تلاش رخ داد.")
+            await answer_and_clear("ثبت نتیجه انجام نشد. وضعیت فعلی حفظ شده؛ کمی بعد دوباره تلاش کن.")
         return
 
     created = result.get("created")
     if created is False:
         await release_claim()
-        await answer_and_clear("✅ تلاش امروز قبلاً ثبت شده است. برای مشاهده تاریخچه از /my_attempts استفاده کنید.")
+        await answer_and_clear("✅ پاسخ امروزت قبلاً ثبت شده است. برای دیدن نتیجه، بخش «پیشرفت من» یا /my_attempts را باز کن.")
         return
     if created is not True:
         await release_claim()
-        await answer_and_clear("❌ پاسخ ثبت تلاش معتبر نبود.")
+        await answer_and_clear("نتیجهٔ ثبت تمرین معتبر نبود؛ هیچ تغییری در سابقه ایجاد نشد. دوباره تلاش کن.")
         return
 
     streak = result.get("streak")
     if isinstance(streak, bool) or not isinstance(streak, int) or streak < 1:
         logger.error("Finalizer returned invalid streak value: %r", streak)
-        await answer_and_clear("❌ تلاش ثبت شد، اما وضعیت زنجیره قابل محاسبه نبود.")
+        await answer_and_clear("پاسخت ثبت شد، اما تعداد روزهای پیاپی تمرین فعلاً قابل محاسبه نیست.")
         return
 
     if streak <= 1:
         congrats_header = (
-            "🎉 تبریک! چالش امروز با موفقیت ثبت شد ✅\n"
-            f"سلسله روزهای پیاپی شما اکنون: {streak}\n\n"
+            "🎉 آفرین! پاسخ تمرین امروز با موفقیت ثبت شد.\n"
+            f"روزهای پیاپی تمرین: {streak}\n\n"
         )
     else:
         congrats_header = (
-            "🎉 تبریک! چالش امروز با موفقیت ثبت شد ✅\n"
-            f"سلسله روزهای پیاپی شما اکنون: {streak} 🔥\n\n"
+            "🎉 آفرین! پاسخ تمرین امروز با موفقیت ثبت شد.\n"
+            f"روزهای پیاپی تمرین: {streak} 🔥\n\n"
         )
 
     difficulty_notice = {
-        "increased": "عملکرد اخیرت عالی بوده است. چالش‌های بعدی دشوارتر خواهند بود.",
-        "decreased": "با هم مبانی را تقویت می‌کنیم؛ چالش‌های بعدی کمی ساده‌تر خواهند بود تا با اطمینان بیشتری پیش بروی.",
+        "increased": "عملکرد اخیرت بهتر شده است؛ برای ادامهٔ پیشرفت، تمرین‌های بعدی کمی چالش‌برانگیزتر می‌شوند.",
+        "decreased": "فعلاً بهتر است چند مبحث پایه را بیشتر تمرین کنیم؛ تمرین‌های بعدی کمی ساده‌تر می‌شوند تا با تسلط بیشتری جلو بروی.",
     }.get(result.get("difficulty_change"), "")
     roadmap_notice = (
-        "✅ مرحلهٔ مرتبط در مسیر یادگیری تکمیل شد. برای دیدن مرحلهٔ بعد /roadmap را بزن."
+        "✅ یک مرحله از مسیر یادگیری‌ات هم تکمیل شد. برای دیدن ادامهٔ مسیر /roadmap را باز کن."
         if result.get("roadmap_node_completed")
         else ""
     )
@@ -403,7 +403,7 @@ async def handle_submission(message: Message, state: FSMContext):
         logger.exception("Structured feedback failed after completion user_id=%s", user_id)
         await update_progress(
             congrats_header
-            + "⚠️ متأسفانه تولید بازخورد AI فعلاً ممکن نیست — بعداً تلاش کن."
+            + "پاسخت ثبت شد، اما تولید بازخورد تکمیلی فعلاً ممکن نیست. کمی بعد دوباره تلاش کن."
             + (f"\n\n{completion_notices}" if completion_notices else "")
         )
 
@@ -411,6 +411,6 @@ async def handle_submission(message: Message, state: FSMContext):
 @router.message(StateFilter(ChallengeSubmission.awaiting_submission), ~F.text)
 async def reject_unsupported_submission(message: Message):
     await message.answer(
-        "این نوع پیام قابل ارسال نیست. کد را به‌صورت متن یا فایل با پسوند مجاز بفرست، یا «لغو عملیات» را بزن.",
+        "این نوع پیام را نمی‌توانم بررسی کنم. کد را به‌صورت متن یا فایل با پسوند مجاز بفرست؛ برای انصراف «لغو عملیات» را بزن.",
         reply_markup=submission_keyboard(),
     )

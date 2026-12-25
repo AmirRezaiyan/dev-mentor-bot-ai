@@ -40,7 +40,7 @@ async def _finish_request(message: Message, status_message, text: str, reply_mar
 
 async def _present_daily_challenge(message: Message, user_id: int):
     try:
-        status_message = await message.answer("⏳ چالش امروز را بررسی و آماده می‌کنم…")
+        status_message = await message.answer("⏳ دارم تمرین امروز را بر اساس پروفایلت آماده می‌کنم…")
     except Exception:
         logger.exception("Could not send daily challenge progress for user_id=%s", user_id)
         status_message = None
@@ -53,7 +53,7 @@ async def _present_daily_challenge(message: Message, user_id: int):
             await _finish_request(
                 message,
                 status_message,
-                "برای شروع، /start را بزن و پروفایلت را تکمیل کن.",
+                "برای استفاده از این بخش، ابتدا پروفایلت را با /start کامل کن.",
                 main_menu_keyboard(),
             )
             return
@@ -61,7 +61,7 @@ async def _present_daily_challenge(message: Message, user_id: int):
             await _finish_request(
                 message,
                 status_message,
-                "برای ساخت چالش متناسب، ابتدا پروفایلت را با /start کامل کن.",
+                "برای دریافت تمرین متناسب با سطح و هدفت، ابتدا پروفایلت را با /start کامل کن.",
                 main_menu_keyboard(),
             )
             return
@@ -80,7 +80,7 @@ async def _present_daily_challenge(message: Message, user_id: int):
         await _finish_request(
             message,
             status_message,
-            "فعلاً نتوانستم چالش امروز را آماده کنم. می‌توانی کمی بعد دوباره تلاش کنی.",
+            "فعلاً تمرین امروز آماده نشد. می‌توانی دوباره تلاش کنی؛ اگر مشکل ادامه داشت، کمی بعد برگرد.",
             retry_keyboard("challenge:retry"),
         )
     except Exception:
@@ -88,7 +88,7 @@ async def _present_daily_challenge(message: Message, user_id: int):
         await _finish_request(
             message,
             status_message,
-            "هنگام آماده‌سازی چالش مشکلی پیش آمد. لطفاً دوباره تلاش کن.",
+            "در آماده‌سازی تمرین مشکلی پیش آمد. اطلاعاتت تغییر نکرده؛ دوباره تلاش کن.",
             retry_keyboard("challenge:retry"),
         )
 
@@ -98,14 +98,14 @@ async def _present_daily_challenge(message: Message, user_id: int):
 async def daily_challenge_handler(message: Message):
     user_id = getattr(getattr(message, "from_user", None), "id", None)
     if user_id is None:
-        await message.answer("شناسهٔ کاربری در دسترس نیست. لطفاً دوباره تلاش کن.")
+        await message.answer("به اطلاعات حساب تلگرامت دسترسی ندارم. دوباره تلاش کن.")
         return
     await _present_daily_challenge(message, user_id)
 
 
 @router.callback_query(F.data == "challenge:retry")
 async def retry_daily_challenge(query: CallbackQuery):
-    await query.answer("در حال تلاش دوباره…")
+    await query.answer("دارم دوباره تلاش می‌کنم…")
     user_id = getattr(getattr(query, "from_user", None), "id", None)
     if user_id is None or query.message is None:
         return
@@ -116,7 +116,7 @@ async def retry_daily_challenge(query: CallbackQuery):
 async def daily_challenge_hint(query: CallbackQuery):
     user_id = getattr(getattr(query, "from_user", None), "id", None)
     if user_id is None or query.message is None:
-        await query.answer("شناسهٔ کاربری در دسترس نیست.", show_alert=True)
+        await query.answer("به اطلاعات حساب تلگرامت دسترسی ندارم.", show_alert=True)
         return
     raw_data = getattr(query, "data", "challenge:hint:1") or "challenge:hint:1"
     try:

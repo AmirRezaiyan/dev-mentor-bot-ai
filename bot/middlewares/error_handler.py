@@ -32,7 +32,7 @@ async def global_error_handler(event: ErrorEvent) -> bool:
     if callback:
         try:
             await callback.answer(
-                "این عملیات با خطا روبه‌رو شد. دوباره تلاش کن یا به منوی اصلی برگرد.",
+                "انجام این درخواست کامل نشد. صفحه را دوباره باز کن و وضعیت را بررسی کن؛ اگر تغییری ثبت نشده، دوباره تلاش کن.",
                 show_alert=True,
             )
         except Exception as acknowledgement_error:
@@ -45,7 +45,7 @@ async def global_error_handler(event: ErrorEvent) -> bool:
             if callback_message and hasattr(callback_message, "answer"):
                 try:
                     await callback_message.answer(
-                        "این عملیات با خطا روبه‌رو شد. دوباره تلاش کن یا /menu را بزن.",
+                        "انجام این درخواست کامل نشد. وضعیت را در همان بخش بررسی کن؛ برای برگشت به منوی اصلی /menu را بزن.",
                         reply_markup=main_menu_keyboard(),
                     )
                 except Exception as response_error:
@@ -59,7 +59,7 @@ async def global_error_handler(event: ErrorEvent) -> bool:
     if message:
         try:
             await message.answer(
-                "یک خطای پیش‌بینی‌نشده رخ داد. دوباره تلاش کن یا /menu را بزن.",
+                "در انجام این کار مشکلی پیش آمد. از همان بخش دوباره تلاش کن یا با /menu به منوی اصلی برگرد.",
                 reply_markup=main_menu_keyboard(),
             )
         except Exception as response_error:

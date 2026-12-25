@@ -26,16 +26,16 @@ def get_user(telegram_id):
 async def profile_handler(message: Message):
     user_id = getattr(getattr(message, "from_user", None), "id", None)
     if user_id is None:
-        await message.answer("شناسهٔ کاربری در دسترس نیست. لطفاً دوباره تلاش کن.")
+        await message.answer("به اطلاعات حساب تلگرامت دسترسی ندارم. دوباره تلاش کن.")
         return
     try:
         user = await get_user(user_id)
     except Exception:
         logger.exception("Could not load profile for user_id=%s", user_id)
-        await message.answer("فعلاً نتوانستم پروفایلت را بارگذاری کنم. کمی بعد دوباره تلاش کن.", reply_markup=main_menu_keyboard())
+        await message.answer("فعلاً نمایش پروفایل انجام نشد. اطلاعاتت دست‌نخورده است؛ کمی بعد دوباره تلاش کن.", reply_markup=main_menu_keyboard())
         return
     if not user:
-        await message.answer("پروفایلی پیدا نشد. برای شروع /start را بزن.", reply_markup=main_menu_keyboard())
+        await message.answer("پروفایلی برای این حساب پیدا نکردم. برای ساختنش /start را بزن.", reply_markup=main_menu_keyboard())
         return
     await message.answer(
         format_profile(user),
@@ -51,13 +51,13 @@ async def edit_profile_callback(query: CallbackQuery, state: FSMContext):
         return
     cleanup_result = await clear_active_submission_state(state, query.from_user.id)
     if cleanup_result is False:
-        await query.answer("نتوانستم رزرو ارسال قبلی را آزاد کنم؛ وضعیت فعلی حفظ شد.", show_alert=True)
+        await query.answer("یک ارسال قبلی هنوز در حال پردازش است و نتوانستم آن را با اطمینان متوقف کنم. وضعیت فعلی حفظ شده است.", show_alert=True)
         return
     await query.answer()
     await state.clear()
     await state.set_state(Onboarding.language)
     await query.message.answer(
-        "ویرایش پروفایل\n\n" + format_onboarding_prompt("language"),
+        "<b>ویرایش پروفایل</b>\n\n" + format_onboarding_prompt("language"),
         parse_mode="HTML",
         reply_markup=onboarding_keyboard("language"),
     )

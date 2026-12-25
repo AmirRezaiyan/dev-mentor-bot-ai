@@ -162,7 +162,7 @@ async def _begin_setup(
 async def roadmap_handler(message: Message, state):
     telegram_id = getattr(getattr(message, "from_user", None), "id", None)
     if telegram_id is None:
-        await message.answer("شناسهٔ کاربری در دسترس نیست. لطفاً دوباره تلاش کن.")
+        await message.answer("به اطلاعات حساب تلگرامت دسترسی ندارم. دوباره تلاش کن.")
         return
     user = await _get_user(telegram_id)
     if user is None:
@@ -313,7 +313,7 @@ async def confirm_roadmap_update_callback(query: CallbackQuery, state):
         roadmap_id = -1
     active_id = await _get_active_roadmap_id(user.pk) if user else None
     if active_id != roadmap_id or user is None:
-        await query.answer("این تأیید منقضی شده است.", show_alert=True)
+        await query.answer("این تأیید دیگر فعال نیست. صفحه را دوباره باز کن و تصمیم بگیر.", show_alert=True)
         return
     await query.answer()
     await _begin_setup(query.message, user, state, replacement_roadmap_id=roadmap_id, edit=True)
@@ -385,7 +385,7 @@ async def _transition_node_callback(query: CallbackQuery, *, complete: bool):
             raise ValueError
         roadmap_id, node_id = int(parts[2]), int(parts[3])
     except (TypeError, ValueError):
-        await query.answer("این درخواست دیگر در دسترس نیست.", show_alert=True)
+        await query.answer("این درخواست دیگر فعال نیست. از منوی اصلی دوباره وارد این بخش شو.", show_alert=True)
         return
     user = await _get_user(query.from_user.id)
     if user is None:

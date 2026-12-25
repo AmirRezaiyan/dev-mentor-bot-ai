@@ -46,17 +46,17 @@ async def start_handler(message: Message, state: FSMContext):
     if user_id is not None:
         cleanup_result = await clear_active_submission_state(state, user_id)
         if cleanup_result is False:
-            await message.answer("نتوانستم رزرو ارسال قبلی را آزاد کنم؛ وضعیت فعلی حفظ شد. کمی بعد دوباره تلاش کن.")
+            await message.answer("یک ارسال قبلی هنوز در حال پردازش است و نتوانستم آن را با اطمینان متوقف کنم. وضعیت فعلی حفظ شده؛ کمی بعد دوباره تلاش کن.")
             return
     if user_id is None:
-        await message.answer("شناسهٔ کاربری در دسترس نیست. لطفاً دوباره /start را بزن.")
+        await message.answer("به اطلاعات حساب تلگرامت دسترسی ندارم. یک‌بار دیگر /start را بزن.")
         return
 
     try:
         user, created = await get_or_create_user_safe(message.from_user)
     except Exception:
         logger.exception("Could not load or create profile for user_id=%s", user_id)
-        await message.answer("فعلاً نتوانستم پروفایلت را بارگذاری کنم. چند لحظهٔ دیگر دوباره /start را بزن.")
+        await message.answer("فعلاً بارگذاری پروفایلت انجام نشد. اطلاعاتت حفظ شده؛ چند لحظهٔ دیگر دوباره /start را بزن.")
         return
     logger.info("start called by user_id=%s created=%s", user_id, created)
 
@@ -67,8 +67,8 @@ async def start_handler(message: Message, state: FSMContext):
     if missing_step:
         await state.clear()
         await state.set_state(getattr(Onboarding, missing_step))
-        welcome = "👋 به Dev Mentor خوش آمدی!\nتمرین روزانه، بازبینی راه‌حل و راهنمایی متناسب با هدفت را اینجا دنبال کن.\n\n"
-        continuation = "پروفایلت هنوز کامل نیست؛ از همان‌جا ادامه می‌دهیم.\n\n" if not created else "برای شخصی‌سازی تجربه، پروفایلت را در سه گام تکمیل کنیم.\n\n"
+        welcome = "👋 به Dev Mentor خوش آمدی!\nاینجا می‌توانی تمرین کنی، بازخورد بگیری و قدم‌به‌قدم مهارت‌هایت را تقویت کنی.\n\n"
+        continuation = "پروفایلت هنوز کامل نشده؛ از همان مرحله ادامه می‌دهیم.\n\n" if not created else "برای پیشنهاد تمرین‌های مناسب، ابتدا در سه گام کوتاه پروفایلت را تنظیم کن.\n\n"
         await message.answer(
             welcome + continuation + format_onboarding_prompt(missing_step),
             parse_mode="HTML",
@@ -78,7 +78,7 @@ async def start_handler(message: Message, state: FSMContext):
 
     await state.clear()
     await message.answer(
-        f"👋 خوش برگشتی!\n\n{format_profile(user)}\n\nاز منو یکی از بخش‌ها را انتخاب کن.",
+        f"👋 خوش برگشتی!\n\n{format_profile(user)}\n\nبرای شروع، یکی از بخش‌های منوی پایین را انتخاب کن.",
         parse_mode="HTML",
         reply_markup=main_menu_keyboard(),
     )
@@ -90,7 +90,7 @@ async def restart_onboarding(message: Message, state: FSMContext):
     if user_id is not None:
         cleanup_result = await clear_active_submission_state(state, user_id)
         if cleanup_result is False:
-            await message.answer("نتوانستم رزرو ارسال قبلی را آزاد کنم؛ وضعیت فعلی حفظ شد. کمی بعد دوباره تلاش کن.")
+            await message.answer("یک ارسال قبلی هنوز در حال پردازش است و نتوانستم آن را با اطمینان متوقف کنم. وضعیت فعلی حفظ شده؛ کمی بعد دوباره تلاش کن.")
             return
     if user_id is None:
         await message.answer("شناسهٔ کاربری در دسترس نیست. لطفاً دوباره تلاش کن.")
@@ -99,7 +99,7 @@ async def restart_onboarding(message: Message, state: FSMContext):
         user, _ = await get_or_create_user_safe(message.from_user)
     except Exception:
         logger.exception("Could not restart onboarding for user_id=%s", user_id)
-        await message.answer("فعلاً نتوانستم ثبت‌نام را شروع کنم. چند لحظهٔ دیگر دوباره تلاش کن.")
+        await message.answer("فعلاً شروع تنظیم پروفایل ممکن نشد. اطلاعات قبلی‌ات حفظ شده؛ کمی بعد دوباره تلاش کن.")
         return
     missing_step = next(
         (step for step, field in (("language", "primary_language"), ("experience", "experience_level"), ("goal", "goal")) if not getattr(user, field)),
@@ -115,7 +115,7 @@ async def restart_onboarding(message: Message, state: FSMContext):
         return
     await state.set_state(getattr(Onboarding, missing_step))
     await message.answer(
-        "ثبت پروفایل ادامه پیدا می‌کند.\n\n" + format_onboarding_prompt(missing_step),
+        "ادامهٔ تنظیم پروفایل\n\n" + format_onboarding_prompt(missing_step),
         parse_mode="HTML",
         reply_markup=onboarding_keyboard(missing_step),
     )

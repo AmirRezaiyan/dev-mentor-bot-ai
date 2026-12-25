@@ -26,7 +26,7 @@ def _is_debug_allowed(user_id: int | None) -> bool:
 async def debug_command(message: Message):
     user_id = getattr(message.from_user, "id", None)
     if not _is_debug_allowed(user_id):
-        await message.answer("⛔ دسترسی به این قابلیت برای حساب شما فعال نیست.")
+        await message.answer("⛔ این قابلیت برای حساب کاربری تو فعال نیست.")
         return
 
     logger.info("debug_command called by %s", getattr(message.from_user, "id", None))
@@ -47,32 +47,32 @@ async def debug_command(message: Message):
         arg = parts[1].lower()
         if arg in ("on", "enable", "1"):
             await sync_to_async(lambda: BotUser.objects.filter(telegram_id=user.telegram_id).update(debug_mode=True))()
-            await message.answer("🟢 حالت دیباگ فعال شد — حالا هرکدوم از پیام‌های کد شما بررسی خواهد شد.")
+            await message.answer("🟢 دستیار دیباگ فعال شد. از این به بعد، پیام‌هایی را که شبیه کد باشند برای بررسی اولیه تحلیل می‌کنم.")
             return
         if arg in ("off", "disable", "0"):
             await sync_to_async(lambda: BotUser.objects.filter(telegram_id=user.telegram_id).update(debug_mode=False))()
-            await message.answer("🔴 حالت دیباگ غیرفعال شد.")
+            await message.answer("🔴 دستیار دیباگ غیرفعال شد. برای بررسی کد، می‌توانی از بخش «بررسی کد» استفاده کنی.")
             return
 
     kb = InlineKeyboardMarkup(inline_keyboard=[
         [
-            InlineKeyboardButton(text="On ✅" if user.debug_mode else "On", callback_data="debug:on"),
-            InlineKeyboardButton(text="Off ✅" if not user.debug_mode else "Off", callback_data="debug:off"),
+            InlineKeyboardButton(text="فعال ✅" if user.debug_mode else "فعال", callback_data="debug:on"),
+            InlineKeyboardButton(text="غیرفعال ✅" if not user.debug_mode else "غیرفعال", callback_data="debug:off"),
         ]
     ])
 
     status = "فعال" if user.debug_mode else "غیرفعال"
-    await message.answer(f"🛠️ حالت دیباگ: {status}\nبرای تغییر، از دکمه‌ها استفاده کنید.", reply_markup=kb)
+    await message.answer(f"🛠️ حالت دیباگ: {status}\nبرای تغییر وضعیت، یکی از دکمه‌های زیر را انتخاب کن.", reply_markup=kb)
 
 
 @router.callback_query(F.data.startswith("debug:"))
 async def debug_callback(query: CallbackQuery):
     if not _is_debug_allowed(getattr(query.from_user, "id", None)):
-        await query.answer("⛔ دسترسی مجاز نیست.", show_alert=True)
+        await query.answer("⛔ به این بخش دسترسی نداری.", show_alert=True)
         return
 
     if query.message is None:
-        await query.answer("پیام تنظیمات دیگر در دسترس نیست. /debug را دوباره بزن.", show_alert=True)
+        await query.answer("این پیام تنظیمات دیگر فعال نیست. /debug را بزن تا وضعیت دستیار دیباگ را دوباره ببینی.", show_alert=True)
         return
 
     await query.answer()
@@ -84,11 +84,11 @@ async def debug_callback(query: CallbackQuery):
     except Exception:
         logger.exception("Could not load debug user for user_id=%s", query.from_user.id)
         if query.message:
-            await query.message.answer("فعلاً نتوانستم تنظیم دیباگ را تغییر بدهم. دوباره تلاش کن.")
+            await query.message.answer("تغییر وضعیت دستیار دیباگ انجام نشد. وضعیت قبلی حفظ شده؛ دوباره تلاش کن.")
         return
     if not user:
         if query.message:
-            await query.message.answer("پروفایلی پیدا نشد. ابتدا /start را بزن.")
+            await query.message.answer("پروفایلی برای این حساب پیدا نکردم. ابتدا /start را بزن.")
         return
 
     if action == "on":
@@ -97,9 +97,9 @@ async def debug_callback(query: CallbackQuery):
         except Exception:
             logger.exception("Could not enable debug mode for user_id=%s", user.telegram_id)
             if query.message:
-                await query.message.answer("فعال‌سازی دیباگ انجام نشد. دوباره تلاش کن.")
+                await query.message.answer("دستیار دیباگ فعال نشد. تنظیم قبلی تغییر نکرد؛ دوباره تلاش کن.")
             return
-        await query.message.edit_text("🟢 حالت دیباگ فعال شد — حالا هرکدوم از پیام‌های کد شما بررسی خواهد شد.")
+        await query.message.edit_text("🟢 دستیار دیباگ فعال شد. از این به بعد، پیام‌هایی را که شبیه کد باشند برای بررسی اولیه تحلیل می‌کنم.")
         return
     if action == "off":
         try:
@@ -107,13 +107,13 @@ async def debug_callback(query: CallbackQuery):
         except Exception:
             logger.exception("Could not disable debug mode for user_id=%s", user.telegram_id)
             if query.message:
-                await query.message.answer("غیرفعال‌سازی دیباگ انجام نشد. دوباره تلاش کن.")
+                await query.message.answer("غیردستیار دیباگ فعال نشد. تنظیم قبلی تغییر نکرد؛ دوباره تلاش کن.")
             return
-        await query.message.edit_text("🔴 حالت دیباگ غیرفعال شد.")
+        await query.message.edit_text("🔴 دستیار دیباگ غیرفعال شد. برای بررسی کد، می‌توانی از بخش «بررسی کد» استفاده کنی.")
         return
 
     if query.message:
-        await query.message.answer("این گزینه دیگر معتبر نیست. /debug را دوباره بزن.")
+        await query.message.answer("این دکمه دیگر معتبر نیست. /debug را بزن و دوباره وضعیت موردنظرت را انتخاب کن.")
 
 
 def _looks_like_code(text: str) -> bool:
@@ -145,7 +145,7 @@ async def debug_message_listener(message: Message):
         user = await sync_to_async(lambda: BotUser.objects.filter(telegram_id=message.from_user.id).first())()
     except Exception:
         logger.exception("Could not load debug user for user_id=%s", message.from_user.id)
-        await message.answer("فعلاً نتوانستم درخواست را بررسی کنم. کمی بعد دوباره تلاش کن.")
+        await message.answer("فعلاً بررسی پیام انجام نشد. کمی بعد دوباره تلاش کن.")
         return
     if not user:
         return UNHANDLED
@@ -158,7 +158,7 @@ async def debug_message_listener(message: Message):
 
     progress = None
     try:
-        progress = await message.answer("⏳ کد را بررسی می‌کنم…")
+        progress = await message.answer("⏳ دارم کد را بررسی می‌کنم…")
     except Exception:
         logger.exception("Could not send debug progress user_id=%s", user.telegram_id)
 

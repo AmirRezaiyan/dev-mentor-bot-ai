@@ -63,7 +63,7 @@ async def _save_step(message: Message, state: FSMContext, field: str, value: str
             Onboarding.experience.state: "experience",
         }.get(current_state, {"primary_language": "language", "experience_level": "experience"}.get(field, "goal"))
         await message.answer(
-            "<b>ذخیره انجام نشد.</b> اطلاعاتت حفظ شده؛ همان پاسخ را دوباره بفرست تا تلاش کنم.",
+            "<b>ذخیرهٔ اطلاعات انجام نشد.</b> چیزی از اطلاعات قبلی حذف نشده؛ همان پاسخ را دوباره بفرست تا دوباره تلاش کنم.",
             parse_mode="HTML",
             reply_markup=_keyboard_for_step(retry_step),
         )
@@ -120,7 +120,7 @@ def _clarified_goal(original: str, focus: str) -> str:
 async def cancel_onboarding(message: Message, state: FSMContext):
     await state.clear()
     await message.answer(
-        "ثبت پروفایل لغو شد. هر زمان آماده بودی /start را بزن.",
+        "تنظیم پروفایل متوقف شد و اطلاعات ذخیره‌شده باقی ماند. هر زمان خواستی، با /start ادامه بده.",
         reply_markup=main_menu_keyboard(),
     )
 
@@ -129,7 +129,7 @@ async def cancel_onboarding(message: Message, state: FSMContext):
 async def leave_onboarding_for_menu(message: Message, state: FSMContext):
     await state.clear()
     await message.answer(
-        "ثبت‌نام متوقف شد و اطلاعات ذخیره‌شده باقی ماند. برای ادامهٔ بعدی /start را بزن.",
+        "تنظیم پروفایل متوقف شد؛ اطلاعات ذخیره‌شده باقی ماند. برای ادامه، هر زمان آماده بودی /start را بزن.",
         reply_markup=main_menu_keyboard(),
     )
 
@@ -160,7 +160,7 @@ async def keep_onboarding_step(message: Message, state: FSMContext):
     data = await state.get_data()
     clarification = data.get("goal_clarification_kind") if step == "goal" else False
     response_message = await message.answer(
-        "برای تکمیل پروفایل، ابتدا همین گام را انجام بده یا «لغو عملیات» را انتخاب کن.",
+        "برای ادامهٔ تنظیم پروفایل، ابتدا به همین پرسش پاسخ بده یا «لغو عملیات» را انتخاب کن.",
         parse_mode="HTML",
         reply_markup=_keyboard_for_step(step, clarification=clarification),
     )
@@ -208,7 +208,7 @@ async def custom_language_handler(message: Message, state: FSMContext):
     language = normalize_programming_language(text, allow_custom=True)
     if not language:
         await message.answer(
-            "این نام شبیه نام یک زبان برنامه‌نویسی نیست. نام زبان را دوباره بررسی کن؛ مثلاً Julia، Elixir یا Crystal.",
+            "نتوانستم این نام را به‌عنوان زبان برنامه‌نویسی تشخیص بدهم. املای آن را بررسی کن؛ مثلاً Julia، Elixir یا Crystal.",
             parse_mode="HTML",
             reply_markup=onboarding_keyboard("language_custom"),
         )
@@ -226,7 +226,7 @@ async def custom_language_handler(message: Message, state: FSMContext):
 @router.message(StateFilter(Onboarding.language_confirm))
 async def reject_unconfirmed_language_text(message: Message, state: FSMContext):
     response_message = await message.answer(
-        "برای ذخیرهٔ این نام، از دکمهٔ تأیید یا بازگشت استفاده کن.",
+        "برای ثبت این نام، دکمهٔ «تأیید» را بزن؛ اگر اشتباه است، «بازگشت» را انتخاب کن.",
         parse_mode="HTML",
         reply_markup=language_confirmation_keyboard(),
     )
@@ -263,14 +263,14 @@ async def confirm_custom_language_callback(query: CallbackQuery, state: FSMConte
         return
     user_id = getattr(getattr(query, "from_user", None), "id", None)
     if user_id is None:
-        await query.message.answer("شناسهٔ کاربری در دسترس نیست. دوباره /start را بزن.")
+        await query.message.answer("به اطلاعات حساب تلگرامت دسترسی ندارم. یک‌بار دیگر /start را بزن.")
         return
     try:
         await update_user_field(user_id, "primary_language", candidate)
     except Exception:
         logger.exception("Could not save confirmed custom language user_id=%s", user_id)
         retry_message = await query.message.answer(
-            "<b>ذخیره انجام نشد.</b> دوباره تأیید کن تا تلاش کنم.",
+            "<b>ذخیرهٔ زبان انجام نشد.</b> نام انتخاب‌شده حفظ شده؛ دوباره «تأیید» را بزن.",
             parse_mode="HTML",
             reply_markup=language_confirmation_keyboard(),
         )
@@ -285,7 +285,7 @@ async def experience_handler(message: Message, state: FSMContext):
     text_norm = _experience_value((message.text or "").strip())
     if text_norm is None:
         await message.answer(
-            "این سطح را نمی‌شناسم. از دکمه‌های Junior، Mid یا Senior استفاده کن؛ مثلاً mid.",
+            "سطح تجربه را از بین گزینه‌های نمایش‌داده‌شده انتخاب کن؛ اگر مطمئن نیستی، نزدیک‌ترین گزینه به تجربهٔ فعلی‌ات را بزن.",
             parse_mode="HTML",
             reply_markup=experience_keyboard(),
         )
@@ -303,13 +303,13 @@ async def experience_callback(query: CallbackQuery, state: FSMContext):
         await query.answer("این گزینه منقضی شده است. مرحلهٔ فعلی را ادامه بده.", show_alert=True)
         return
     if value not in EXPERIENCE_LEVELS:
-        await query.answer("این سطح معتبر نیست. یکی از گزینه‌های نمایش‌داده‌شده را انتخاب کن.", show_alert=True)
+        await query.answer("این گزینه معتبر نیست. یکی از سطح‌های نمایش‌داده‌شده را انتخاب کن.", show_alert=True)
         return
 
     await query.answer()
     user_id = getattr(getattr(query, "from_user", None), "id", None)
     if user_id is None:
-        await query.message.answer("شناسهٔ کاربری در دسترس نیست. دوباره /start را بزن.")
+        await query.message.answer("به اطلاعات حساب تلگرامت دسترسی ندارم. یک‌بار دیگر /start را بزن.")
         return
     try:
         await update_user_field(user_id, "experience_level", value)
@@ -355,14 +355,14 @@ async def goal_handler(message: Message, state: FSMContext):
     await state.update_data(goal_retry_value=None)
     if not goal_text:
         await message.answer(
-            "هدفت خالی است. یکی از گزینه‌ها را انتخاب کن یا هدف شخصی‌ات را بنویس.",
+            "هنوز هدفت را ننوشته‌ای. یکی از گزینه‌ها را انتخاب کن یا «هدف شخصی» را بزن و توضیح بده.",
             parse_mode="HTML",
             reply_markup=onboarding_keyboard("goal"),
         )
         return
     if len(goal_text) > 300:
         await message.answer(
-            "هدفت از سقف ۳۰۰ نویسه بیشتر است. آن را کوتاه‌تر بنویس.",
+            "متن هدف بیش از ۳۰۰ نویسه است. لطفاً آن را کوتاه‌تر و دقیق‌تر بنویس.",
             parse_mode="HTML",
             reply_markup=onboarding_keyboard("goal"),
         )
@@ -380,7 +380,7 @@ async def goal_handler(message: Message, state: FSMContext):
     if clarification:
         if not pending:
             await message.answer(
-                "برای انتخاب مسیر، ابتدا هدف کلی‌ات را بفرست تا بتوانم آن را دقیق‌تر کنم.",
+                "اول هدفت را در یک جمله بنویس؛ بعد می‌توانیم مسیر مناسب را با هم دقیق‌تر کنیم.",
                 parse_mode="HTML",
                 reply_markup=onboarding_keyboard("goal"),
             )
@@ -389,7 +389,7 @@ async def goal_handler(message: Message, state: FSMContext):
     elif pending:
         if is_broad_goal(goal_text):
             await message.answer(
-                "این پاسخ هنوز کلی است. یکی از مسیرها را انتخاب کن یا هدف دقیق‌تری بنویس.",
+                "هنوز مشخص نیست دقیقاً کدام مسیر را می‌خواهی. یکی از گزینه‌ها را انتخاب کن یا هدفت را با جزئیات بیشتری بنویس.",
                 parse_mode="HTML",
                 reply_markup=goal_clarification_keyboard(),
             )
@@ -411,7 +411,7 @@ async def goal_handler(message: Message, state: FSMContext):
     if len(goal_text) > 300:
         data = await state.get_data()
         await message.answer(
-            "هدف نهایی از سقف ۳۰۰ نویسه بیشتر می‌شود. مسیر کوتاه‌تری انتخاب کن یا جزئیات کمتری بنویس.",
+            "ترکیب این هدف بیش از ۳۰۰ نویسه می‌شود. گزینهٔ کوتاه‌تری انتخاب کن یا توضیحت را خلاصه‌تر بنویس.",
             parse_mode="HTML",
             reply_markup=_keyboard_for_step("goal", clarification=bool(data.get("goal_pending_clarification"))),
         )
@@ -427,7 +427,7 @@ async def _complete_goal(message: Message, state: FSMContext, goal_text: str):
         data = await state.get_data()
         await state.update_data(goal_retry_value=goal_text)
         await message.answer(
-            "<b>ذخیره انجام نشد و پروفایل هنوز تکمیل نشده است.</b> اطلاعات قبلی حفظ شده؛ همان گزینه یا پاسخ را دوباره بفرست تا تلاش کنم.",
+            "<b>پروفایل هنوز تکمیل نشده است.</b> ذخیرهٔ هدف انجام نشد، اما اطلاعات قبلی حفظ شده. دوباره تلاش کن تا هدفت ثبت شود.",
             parse_mode="HTML",
             reply_markup=goal_retry_keyboard(),
         )
@@ -435,7 +435,7 @@ async def _complete_goal(message: Message, state: FSMContext, goal_text: str):
     await state.clear()
     await message.answer(
         f"<b>✅ پروفایلت تکمیل شد.</b>\n\n{format_profile(user)}\n\n"
-        "از منوی اصلی می‌توانی چالش روز را حل کنی، راهنمایی بگیری یا پیشرفتت را ببینی.",
+        "از منوی پایین می‌توانی تمرین روزانه بگیری، کدت را بررسی کنی، مسیر یادگیری بسازی و پیشرفتت را دنبال کنی.",
         parse_mode="HTML",
         reply_markup=main_menu_keyboard(),
     )
@@ -464,7 +464,7 @@ async def reject_non_text_onboarding_input(message: Message, state: FSMContext):
     data = await state.get_data()
     clarification = data.get("goal_clarification_kind") if step == "goal" else False
     response_message = await message.answer(
-        "برای این مرحله لطفاً از دکمه‌ها استفاده کن یا پاسخ متنی بفرست.",
+        "برای این مرحله از دکمه‌های نمایش‌داده‌شده استفاده کن یا پاسخ متنی بفرست.",
         parse_mode="HTML",
         reply_markup=_keyboard_for_step(step, clarification=clarification),
     )

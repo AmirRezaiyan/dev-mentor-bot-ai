@@ -42,7 +42,7 @@ def format_challenge(challenge: Mapping[str, Any], user: Any) -> str:
     }.get(challenge.get("difficulty"), "متوسط")
     language = getattr(user, "primary_language", None) or "ثبت‌نشده"
     hint = challenge.get("hint")
-    hint_status = "راهنما آماده است؛ از دکمهٔ پایین استفاده کن." if hint else "برای این چالش راهنمایی ثبت نشده است."
+    hint_status = "برای دریافت راهنمایی مرحله‌ای، دکمهٔ «راهنمایی» را بزن." if hint else "برای این تمرین راهنمای جداگانه‌ای در نظر گرفته نشده است."
     roadmap_node = challenge.get("roadmap_node")
     roadmap_line = ""
     if isinstance(roadmap_node, Mapping):
@@ -54,7 +54,7 @@ def format_challenge(challenge: Mapping[str, Any], user: Any) -> str:
         f"تجربه: {escape_html(experience, 60)}  |  سختی چالش: {escape_html(difficulty, 60)}\n"
         f"زبان: {escape_html(language, 100)}{roadmap_line}\n"
         f"{hint_status}\n"
-        "برای بررسی راه‌حل، از دکمهٔ «ارسال راه‌حل» استفاده کن یا /challenge_done را بزن."
+        "وقتی آماده بودی، راه‌حلت را با دکمهٔ «ارسال راه‌حل» بفرست تا بررسی‌اش کنیم."
     )
 
 
@@ -64,13 +64,19 @@ def format_profile(user: Any) -> str:
         "medium": "متوسط",
         "hard": "دشوار",
     }.get(getattr(user, "adaptive_difficulty", "medium"), "متوسط")
+    experience = {
+        "junior": "تازه‌کار",
+        "mid": "متوسط",
+        "senior": "پیشرفته",
+    }.get(getattr(user, "experience_level", None), "ثبت‌نشده")
+    username = getattr(user, "username", None)
     return (
         "<b>👤 پروفایل من</b>\n\n"
         f"زبان برنامه‌نویسی: {escape_html(getattr(user, 'primary_language', None) or 'ثبت‌نشده', 200)}\n"
-        f"سطح تجربه: {escape_html(getattr(user, 'experience_level', None) or 'ثبت‌نشده', 100)}\n"
-        f"سختی فعلی چالش‌ها: {adaptive_difficulty}\n"
-        f"هدف یادگیری: {escape_html(getattr(user, 'goal', None) or 'ثبت‌نشده', 600)}\n"
-        f"نام کاربری: {escape_html(getattr(user, 'username', None) or 'ثبت‌نشده', 200)}"
+        f"سطح تجربه: {experience}\n"
+        f"سطح چالش‌ها: {adaptive_difficulty}\n"
+        f"هدف یادگیری: {escape_html(getattr(user, 'goal', None) or 'هنوز مشخص نشده', 600)}\n"
+        f"نام کاربری: {escape_html('@' + username if username else 'ثبت نشده', 200)}"
     )
 
 
@@ -79,40 +85,40 @@ def format_onboarding_prompt(step: str, *, custom: bool = False, clarification: 
     heading = f"<b>تنظیم پروفایل</b>\n\n<b>گام {step_number} از ۳</b>\n\n"
     if step in {"language", "language_custom"}:
         if custom:
-            body = "نام زبان برنامه‌نویسی دیگر را بنویس؛ مثلاً Rust، Julia یا Elixir."
+            body = "نام زبان برنامه‌نویسی را بنویس؛ مثلاً Rust، Julia یا Elixir."
         else:
-            body = "زبان اصلی برنامه‌نویسی‌ات را انتخاب کن یا نامش را بنویس. اگر در فهرست نیست، «زبان دیگر» را بزن."
+            body = "زبان اصلی برنامه‌نویسی‌ات را انتخاب کن. اگر گزینه‌اش را نمی‌بینی، «زبان دیگر» را بزن و نامش را بنویس."
         return heading + f"<b>زبان برنامه‌نویسی</b>\n{body}"
     if step == "experience":
         return (
             heading
             + "<b>سطح تجربه‌ات را انتخاب کن:</b>\n\n"
-            + "<b>Junior</b>\nیادگیری مبانی برنامه‌نویسی.\n\n"
-            + "<b>Mid</b>\nساخت مستقل برنامه‌ها و آشنایی با ابزارهای رایج.\n\n"
-            + "<b>Senior</b>\nتجربه در طراحی سیستم‌ها و حل مسائل پیچیده."
+            + "<b>Junior — تازه‌کار</b>\nدر حال یادگیری مبانی و ساخت برنامه‌های ساده.\n\n"
+            + "<b>Mid — متوسط</b>\nمی‌توانی مستقل برنامه بسازی و با ابزارهای رایج کار کنی.\n\n"
+            + "<b>Senior — پیشرفته</b>\nدر طراحی سیستم‌ها و حل مسائل پیچیده تجربه داری."
         )
     if clarification:
         choices = "، ".join(label for label, _ in INCOME_CLARIFICATIONS)
         question = (
-            "برای رسیدن به درآمد از برنامه‌نویسی، بیشتر روی کدام مسیر تمرکز داری؟\n"
+            "برای کسب درآمد از برنامه‌نویسی، بیشتر به کدام مسیر علاقه داری؟\n"
             if clarification == "income"
-            else "برای دقیق‌تر کردن هدفت، بیشتر روی کدام مسیر تمرکز داری؟\n"
+            else "برای دقیق‌تر شدن هدفت، دوست داری روی کدام مسیر کار کنی؟\n"
         )
         return (
             heading
             + question
-            + f"می‌توانی یکی از این گزینه‌ها را انتخاب کنی: {escape_html(choices, 200)} یا مسیر خودت را بنویسی."
+            + f"یکی از این گزینه‌ها را انتخاب کن یا مسیر دلخواهت را بنویس: {escape_html(choices, 200)}."
         )
     if custom:
-        return heading + "<b>هدف یادگیری</b>\nهدفت را با جزئیات دلخواهت بنویس."
-    return heading + "<b>هدف یادگیری</b>\nیک هدف را انتخاب کن یا «هدف شخصی» را بزن و هدفت را بنویس."
+        return heading + "<b>هدف یادگیری</b>\nمی‌خواهی با یادگیری برنامه‌نویسی به چه چیزی برسی؟ هرچقدر لازم است توضیح بده."
+    return heading + "<b>هدف یادگیری</b>\nیکی از هدف‌ها را انتخاب کن؛ اگر گزینهٔ مناسب خودت را نمی‌بینی، «هدف شخصی» را بزن."
 
 
 def format_language_confirmation(language: str) -> str:
     return (
         "<b>زبان در فهرست نیست</b>\n\n"
         f"آیا «{escape_html(language, 100)}» نام یک زبان برنامه‌نویسی است؟\n"
-        "با تأیید، همین نام در پروفایلت ذخیره می‌شود."
+        "اگر نام درست است، آن را تأیید کن تا در پروفایلت ذخیره شود."
     )
 
 
@@ -121,14 +127,15 @@ def format_attempts(attempts: Iterable[Mapping[str, Any]], streak: int) -> str:
     for attempt in attempts:
         date = attempt.get("date")
         date_text = date.isoformat() if hasattr(date, "isoformat") else str(date or "—")
+        date_text = _persian_digits(date_text)
         challenge = attempt.get("challenge_key") or "چالش روزانه"
         rows.append(f"• {escape_html(date_text, 40)} — {escape_html(challenge, 240)}")
     if not rows:
-        return "<b>📈 پیشرفت من</b>\n\nهنوز تلاشی ثبت نشده است. از منو یک چالش روزانه بگیر تا شروع کنیم."
+        return "<b>📈 پیشرفت من</b>\n\nهنوز تمرینی ثبت نکرده‌ای. از بخش «چالش روز» اولین تمرینت را شروع کن؛ بعد از ارسال راه‌حل، سابقه‌ات اینجا نمایش داده می‌شود."
     return (
         "<b>📈 پیشرفت من</b>\n\n"
         f"تلاش‌های اخیر:\n{chr(10).join(rows[:10])}\n\n"
-        f"🔥 تداوم فعلی: {max(0, streak)} روز"
+        f"🔥 روزهای پیاپی تمرین: {_persian_digits(max(0, streak))}"
     )
 
 
@@ -144,12 +151,12 @@ def format_submission_feedback(
     except (AttributeError, TypeError, ValueError):
         score = 0.0
     sections = [
-        "<b>✅ راه‌حل ثبت شد</b>",
-        f"🎯 نمره شما: {score:.1f}/10",
-        f"🔥 استریک شما اکنون: {max(1, streak)} روز",
+        "<b>✅ راه‌حل با موفقیت ثبت شد</b>",
+        f"🎯 امتیاز راه‌حل: {_persian_digits(f'{score:.1f}')}/۱۰",
+        f"🔥 روزهای پیاپی تمرین: {_persian_digits(max(1, streak))}",
     ]
     if verification_score is not None:
-        sections.append(f"امتیاز تطبیق راه‌حل: {verification_score:.2f}/1")
+        sections.append(f"میزان تطبیق با خواستهٔ تمرین: {_persian_digits(f'{max(0.0, min(1.0, verification_score)) * 100:.0f}')}٪")
     if verification_reason:
         sections.append(f"توضیح ارزیابی:\n{escape_html(verification_reason, 500)}")
     for title, attribute in (
@@ -160,7 +167,7 @@ def format_submission_feedback(
         value = getattr(feedback, attribute, None) or "—"
         sections.append(f"<b>{title}</b>\n{escape_html(value, 700)}")
     if used_local:
-        sections.append("<i>بازخورد محلی ارائه شد؛ سرویس هوش مصنوعی در دسترس نبود.</i>")
+        sections.append("<i>سرویس هوش مصنوعی در دسترس نبود؛ این بازخورد با بررسی‌های پایه تولید شده و ممکن است جزئیات کمتری داشته باشد.</i>")
     return "\n\n".join(sections)
 
 
@@ -195,10 +202,10 @@ def format_roadmap_overview(roadmap, nodes) -> str:
     return (
         "<b>🧭 مسیر یادگیری</b>\n\n"
         f"هدف: {escape_html(roadmap.target_role, 300)}\n"
-        f"پیشرفت: {percentage}% ({completed} از {total} مرحله)\n"
+        f"پیشرفت: {_persian_digits(percentage)}٪ ({_persian_digits(completed)} از {_persian_digits(total)} مرحله)\n"
         f"مرحلهٔ فعلی: {current_text}\n"
         f"مرحلهٔ بعدی: {next_text}\n"
-        f"باقی‌مانده: {remaining} مرحله\n\n"
+        f"مرحله‌های باقی‌مانده: {_persian_digits(remaining)}\n\n"
         "برای جزئیات، یکی از مرحله‌های فهرست را انتخاب کن."
     )
 
@@ -257,8 +264,8 @@ def format_skill_progress(progress_items) -> str:
             review_label = f"مرور بعدی: حدود {_persian_digits(days_remaining)} روز دیگر"
         rows.append(
             f"<b>{name}</b>\n"
-            f"تسلط تخمینی: {mastery}%  |  نیاز به تمرین: {weakness}%\n"
-            f"روند: {trend}  |  ارزیابی: {item.assessment_count}\n"
+            f"تسلط تخمینی: {_persian_digits(mastery)}٪  |  نیاز به تمرین: {_persian_digits(weakness)}٪\n"
+            f"روند: {trend}  |  تعداد بررسی‌ها: {_persian_digits(item.assessment_count)}\n"
             f"{review_label}"
         )
     return "<b>📊 مهارت‌ها و نقاط ضعف</b>\n\n" + "\n\n".join(rows)
@@ -268,11 +275,11 @@ def format_standalone_code_review(report: Mapping[str, Any]) -> str:
     """Render a bounded, HTML-safe standalone code review."""
     score = report.get("score", 0.0)
     try:
-        score_text = f"{max(0.0, min(1.0, float(score))) * 10:.1f}/10"
+        score_text = f"{_persian_digits(f'{max(0.0, min(1.0, float(score))) * 10:.1f}')}/۱۰"
     except (TypeError, ValueError):
         score_text = "—"
 
-    source = "تحلیل AI" if report.get("source") == "ai" else "تحلیل محلی"
+    source = "تحلیل هوش مصنوعی" if report.get("source") == "ai" else "بررسی پایه"
     sections = [
         "<b>🧪 گزارش بررسی کد</b>",
         f"امتیاز کیفیت: <b>{score_text}</b>  |  منبع: {source}",
@@ -292,9 +299,25 @@ def format_standalone_code_review(report: Mapping[str, Any]) -> str:
             if not isinstance(finding, Mapping):
                 continue
             severity = severity_labels.get(finding.get("severity"), "نامشخص")
-            category = escape_html(finding.get("category") or "general", 50)
+            category_labels = {
+                "security": "امنیت",
+                "performance": "کارایی",
+                "correctness": "درستی",
+                "readability": "خوانایی",
+                "maintainability": "نگهداشت‌پذیری",
+                "testing": "آزمون",
+                "style": "سبک کدنویسی",
+                "general": "عمومی",
+            }
+            raw_category = finding.get("category") or "general"
+            normalized_category = (
+                category_labels.get(raw_category, raw_category)
+                if isinstance(raw_category, str)
+                else raw_category
+            )
+            category = escape_html(normalized_category, 50)
             line = finding.get("line")
-            line_text = f" — خط {line}" if isinstance(line, int) and not isinstance(line, bool) else ""
+            line_text = f" — خط {_persian_digits(line)}" if isinstance(line, int) and not isinstance(line, bool) else ""
             evidence = escape_html(finding.get("evidence") or "شواهد کافی ارائه نشده است.", 180)
             recommendation = escape_html(finding.get("recommendation") or "این بخش را بازبینی کن.", 180)
             rows.append(
@@ -315,9 +338,9 @@ def format_standalone_code_review(report: Mapping[str, Any]) -> str:
             f"• {escape_html(item, 120)}" for item in next_steps[:2]
         ))
     if report.get("truncated"):
-        sections.append("<i>به دلیل محدودیت اندازه، فقط ۱۲٬۰۰۰ نویسهٔ ابتدایی کد به مدل AI ارسال شد.</i>")
+        sections.append("<i>به دلیل محدودیت اندازه، فقط ۱۲٬۰۰۰ نویسهٔ ابتدایی کد به مدل هوش مصنوعی ارسال شد.</i>")
     if report.get("source") != "ai":
-        sections.append("<i>سرویس AI پاسخ ساختاریافته نداد؛ این گزارش فقط بر پایهٔ قواعد محلی و محدود تولید شده و تحلیل کامل امنیتی یا صحت کد نیست.</i>")
+        sections.append("<i>سرویس هوش مصنوعی پاسخ کامل نداد؛ این گزارش بر پایهٔ بررسی‌های پایه تهیه شده و جایگزین بازبینی کامل امنیتی یا اجرای تست‌ها نیست.</i>")
 
     rendered = "\n\n".join(sections)
     if len(rendered) > MAX_MESSAGE_LENGTH - 100:
@@ -392,7 +415,7 @@ def format_skill_review_question(question: Mapping[str, Any]) -> str:
     return (
         f"<b>🔁 مرور فاصله‌دار {index} از {total}</b>\n"
         f"مهارت: {skill}  |  سطح سؤال: {difficulty}\n\n{prompt}\n\n"
-        "<i>بدون مراجعه به پاسخ قبلی تلاش کن؛ نتیجه، زمان مرور بعدی را تنظیم می‌کند.</i>"
+        "<i>پیش از دیدن پاسخ قبلی، خودت تلاش کن. نتیجه مشخص می‌کند این مهارت را چه زمانی دوباره مرور کنیم.</i>"
     )
 
 

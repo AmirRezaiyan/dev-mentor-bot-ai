@@ -20,6 +20,8 @@ from bot.ui.messages import (
     format_language_confirmation,
     format_onboarding_prompt,
     format_profile,
+    format_attempts,
+    format_submission_feedback,
     format_roadmap_node,
     format_roadmap_overview,
     format_roadmap_setup,
@@ -135,7 +137,9 @@ class UIComponentTests(unittest.TestCase):
         self.assertIn("<b>👤 پروفایل من</b>", profile)
         self.assertIn("&lt;Python&gt;", profile)
         self.assertIn("&lt;@learner&gt;", profile)
-        self.assertIn("سختی فعلی چالش‌ها: دشوار", profile)
+        self.assertIn("سطح تجربه: متوسط", profile)
+        self.assertIn("سطح چالش‌ها: دشوار", profile)
+        self.assertNotIn("mid", profile)
         self.assertNotIn("<@learner>", profile)
         self.assertTrue(all("<b>تنظیم پروفایل</b>" in prompt for prompt in prompts))
         self.assertTrue(all("**" not in prompt for prompt in prompts))
@@ -144,6 +148,33 @@ class UIComponentTests(unittest.TestCase):
         confirmation = format_language_confirmation("<Ballerina>")
         self.assertIn("&lt;Ballerina&gt;", confirmation)
         self.assertNotIn("<Ballerina>", confirmation)
+
+    def test_progress_and_submission_messages_use_clear_persian_labels_and_digits(self):
+        attempts = format_attempts(
+            [{"date": "2026-12-25", "challenge_key": "daily_python"}],
+            3,
+        )
+        self.assertIn("روزهای پیاپی تمرین: ۳", attempts)
+        self.assertNotIn("استریک", attempts)
+
+        feedback = SimpleNamespace(
+            score=0.85,
+            strengths="ساختار کد روشن است.",
+            weaknesses="مدیریت خطا را کامل‌تر کن.",
+            suggestions="برای ورودی نامعتبر تست بنویس.",
+        )
+        rendered = format_submission_feedback(
+            feedback,
+            streak=4,
+            used_local=False,
+            verification_score=0.9,
+            verification_reason="The solution covers the main requirements.",
+        )
+        self.assertIn("امتیاز راه‌حل: ۸.۵/۱۰", rendered)
+        self.assertIn("روزهای پیاپی تمرین: ۴", rendered)
+        self.assertIn("۹۰٪", rendered)
+        self.assertNotIn("استریک", rendered)
+        self.assertNotIn("نمره شما", rendered)
 
     def test_contextual_keyboard_callbacks_have_matching_namespaces(self):
         callbacks = {
@@ -197,7 +228,14 @@ class UIComponentTests(unittest.TestCase):
             "correct": 1, "total": 6,
             "skills": [{"name": "<Python>", "correct": False, "recommendation": "<practice>"}],
         })
-        for value in (review, question, result):
+        malformed_category = format_standalone_code_review({
+            "score": 0.5,
+            "source": "ai",
+            "summary": "Review completed.",
+            "findings": [{"severity": "low", "category": ["malformed"], "evidence": "detail"}],
+        })
+        self.assertIn("malformed", malformed_category)
+        for value in (review, question, result, malformed_category):
             self.assertNotIn("<script>", value)
             self.assertNotIn("<img", value)
             self.assertLess(len(value), MAX_MESSAGE_LENGTH)

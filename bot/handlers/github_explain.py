@@ -85,7 +85,7 @@ async def _store_github_retry_message(state: FSMContext | None, request_id: str,
 
 async def _explain_repository(message: Message, user_id: int, repo_url: str, state: FSMContext | None = None):
     if not _allow_explain_request(user_id):
-        await message.answer("برای حفظ دسترسی منصفانه، کمی صبر کن و دوباره درخواست بده.", reply_markup=main_menu_keyboard())
+        await message.answer("درخواست‌های تحلیل محدودیت زمانی دارند. کمی صبر کن و بعد دوباره امتحان کن.", reply_markup=main_menu_keyboard())
         return
     request_id = uuid4().hex
     state_ready = state is None
@@ -102,7 +102,7 @@ async def _explain_repository(message: Message, user_id: int, repo_url: str, sta
         except Exception:
             logger.exception("Could not save GitHub retry context user_id=%s", user_id)
     try:
-        status = await message.answer("⏳ مخزن عمومی را بررسی می‌کنم…")
+        status = await message.answer("⏳ دارم ساختار مخزن عمومی را بررسی می‌کنم…")
     except Exception:
         logger.exception("Could not send GitHub progress user_id=%s", user_id)
         status = None
@@ -123,7 +123,7 @@ async def _explain_repository(message: Message, user_id: int, repo_url: str, sta
         response = await _finish_explanation(
             message,
             status,
-            "تحلیل مخزن با خطایی روبه‌رو شد. لینک را بررسی کن یا بعداً دوباره تلاش کن.",
+            "تحلیل مخزن کامل نشد. مطمئن شو مخزن عمومی و در دسترس است؛ بعد دوباره تلاش کن.",
             retry_keyboard("github:retry") if state_ready and state is not None else main_menu_keyboard(),
         )
         await _store_github_retry_message(state, request_id, response)
@@ -134,7 +134,7 @@ async def _explain_repository(message: Message, user_id: int, repo_url: str, sta
 async def explain_github_command(message: Message, state: FSMContext | None = None):
     user_id = getattr(getattr(message, "from_user", None), "id", None)
     if user_id is None:
-        await message.answer("برای ادامه، کمی صبر کن و سپس از یک حساب کاربری معتبر درخواست بده.")
+        await message.answer("به اطلاعات حساب تلگرامت دسترسی ندارم. دوباره تلاش کن.")
         return
     cleanup_result = await clear_active_submission_state(state, user_id)
     if cleanup_result is False:
@@ -146,7 +146,7 @@ async def explain_github_command(message: Message, state: FSMContext | None = No
             await state.clear()
             await state.set_state(GitHubExplanation.awaiting_url)
         await message.answer(
-            "یک لینک معتبر از مخزن عمومی GitHub بفرست؛ نمونه: https://github.com/owner/repository\nبرای لغو، «لغو عملیات» را بزن.",
+            "لینک مخزن عمومی GitHub را بفرست. نمونه: https://github.com/owner/repository\nبرای انصراف، «لغو عملیات» را بزن.",
             reply_markup=cancel_keyboard("لینک مخزن را بفرست"),
         )
         return
@@ -159,7 +159,7 @@ async def explain_github_command(message: Message, state: FSMContext | None = No
 @router.message(StateFilter(GitHubExplanation.awaiting_url), F.text == HELP_BUTTON)
 async def cancel_github_explanation(message: Message, state: FSMContext):
     await state.clear()
-    await message.answer("درخواست توضیح مخزن لغو شد.", reply_markup=main_menu_keyboard())
+    await message.answer("درخواست تحلیل مخزن لغو شد. هر زمان خواستی می‌توانی دوباره شروع کنی.", reply_markup=main_menu_keyboard())
 
 
 @router.callback_query(StateFilter(GitHubExplanation.awaiting_url), F.data == "nav:menu")
@@ -168,7 +168,7 @@ async def leave_github_for_menu_callback(query: CallbackQuery, state: FSMContext
     await state.clear()
     if query.message:
         await query.message.answer(
-            "منوی اصلی\n\nیک بخش را برای ادامه انتخاب کن.",
+            "به منوی اصلی برگشتی.\n\nاز گزینه‌های پایین، بخشی را که نیاز داری انتخاب کن.",
             reply_markup=main_menu_keyboard(),
         )
 
@@ -176,22 +176,22 @@ async def leave_github_for_menu_callback(query: CallbackQuery, state: FSMContext
 @router.message(StateFilter(GitHubExplanation.awaiting_url), F.text & ~F.text.startswith("/"))
 async def receive_github_url(message: Message, state: FSMContext):
     if (message.text or "").strip() == GITHUB_BUTTON:
-        await message.answer("لینک عمومی GitHub را بفرست یا «لغو عملیات» را انتخاب کن.")
+        await message.answer("لینک عمومی GitHub را بفرست. برای انصراف، «لغو عملیات» را انتخاب کن.")
         return
     repo_url = _extract_repo_url(message.text or "")
     if not repo_url:
-        await message.answer("این لینک معتبر نیست. قالب درست: https://github.com/owner/repository")
+        await message.answer("این آدرس را به‌عنوان مخزن GitHub تشخیص ندادم. لینک را به این شکل بفرست: https://github.com/owner/repository")
         return
     user_id = getattr(getattr(message, "from_user", None), "id", None)
     if user_id is None:
-        await message.answer("برای ادامه، کمی صبر کن و سپس از یک حساب کاربری معتبر درخواست بده.")
+        await message.answer("به اطلاعات حساب تلگرامت دسترسی ندارم. دوباره تلاش کن.")
         return
     await _explain_repository(message, user_id, repo_url, state)
 
 
 @router.message(StateFilter(GitHubExplanation.awaiting_url), ~F.text)
 async def reject_non_text_github_input(message: Message):
-    await message.answer("لطفاً لینک GitHub را به‌صورت متن بفرست یا «لغو عملیات» را بزن.", reply_markup=cancel_keyboard())
+    await message.answer("لینک GitHub را به‌صورت متن بفرست؛ ارسال تصویر یا فایل به‌جای لینک پشتیبانی نمی‌شود. برای انصراف، «لغو عملیات» را بزن.", reply_markup=cancel_keyboard())
 
 
 @router.message(lambda m: bool(m.text) and GITHUB_RE.search(m.text))
@@ -201,7 +201,7 @@ async def catch_github_url(message: Message, state: FSMContext | None = None):
         return
     user_id = getattr(getattr(message, "from_user", None), "id", None)
     if user_id is None:
-        await message.answer("برای تحلیل مخزن، کمی صبر کن و سپس از یک حساب کاربری معتبر درخواست بده.")
+        await message.answer("به اطلاعات حساب تلگرامت دسترسی ندارم. دوباره تلاش کن.")
         return
     cleanup_result = await clear_active_submission_state(state, user_id)
     if cleanup_result is False:
@@ -216,7 +216,7 @@ async def retry_github_explanation(query: CallbackQuery, state: FSMContext):
         await query.answer("این پیام دیگر در دسترس نیست.", show_alert=True)
         return
     if await state.get_state() != GitHubExplanation.awaiting_url.state:
-        await query.answer("این درخواست منقضی شده است؛ وضعیت فعلی تغییر نکرد.", show_alert=True)
+        await query.answer("این درخواست دیگر فعال نیست و تغییری ایجاد نشد. لینک مخزن را دوباره بفرست.", show_alert=True)
         return
     data = await state.get_data()
     request_id = data.get("github_request_id")
@@ -228,13 +228,13 @@ async def retry_github_explanation(query: CallbackQuery, state: FSMContext):
             and getattr(query.message, "message_id", None) != expected_message_id
         )
     ):
-        await query.answer("این دکمه متعلق به درخواست قبلی است.", show_alert=True)
+        await query.answer("این دکمه مربوط به درخواست قبلی است. برای تحلیل دوباره، لینک مخزن را مجدداً بفرست.", show_alert=True)
         return
-    await query.answer("در حال تلاش دوباره…")
+    await query.answer("دارم دوباره تلاش می‌کنم…")
     repo_url = data.get("repo_url")
     user_id = getattr(getattr(query, "from_user", None), "id", None)
     if not repo_url or user_id is None or query.message is None:
         if query.message:
-            await query.message.answer("لینک قبلی در دسترس نیست. لینک مخزن را دوباره بفرست.", reply_markup=main_menu_keyboard())
+            await query.message.answer("لینک درخواست قبلی در دسترس نیست. لینک مخزن را دوباره بفرست.", reply_markup=main_menu_keyboard())
         return
     await _explain_repository(query.message, user_id, repo_url, state)

@@ -29,7 +29,7 @@ async def _finish_advice(message: Message, status, text: str, markup=None, *, ht
 
 async def _generate_advice(message: Message, user_id: int):
     try:
-        status = await message.answer("⏳ راهنمایی متناسب با پروفایلت را آماده می‌کنم…")
+        status = await message.answer("⏳ دارم پیشنهادهایی متناسب با هدفت آماده می‌کنم…")
     except Exception:
         logger.exception("Could not send advice progress user_id=%s", user_id)
         status = None
@@ -37,14 +37,14 @@ async def _generate_advice(message: Message, user_id: int):
         user = await sync_to_async(lambda: BotUser.objects.filter(telegram_id=user_id).first())()
     except Exception:
         logger.exception("Could not load advice profile user_id=%s", user_id)
-        await _finish_advice(message, status, "فعلاً نتوانستم پروفایلت را بررسی کنم. کمی بعد دوباره تلاش کن.", main_menu_keyboard())
+        await _finish_advice(message, status, "فعلاً بررسی پروفایلت انجام نشد. کمی بعد دوباره تلاش کن.", main_menu_keyboard())
         return
     if not user:
-        await _finish_advice(message, status, "برای دریافت راهنمایی شخصی، ابتدا /start را بزن و پروفایلت را کامل کن.", main_menu_keyboard())
+        await _finish_advice(message, status, "برای دریافت پیشنهادهای متناسب با شرایطت، ابتدا پروفایلت را با /start کامل کن.", main_menu_keyboard())
         return
 
     if not (user.primary_language and user.experience_level and user.goal):
-        await _finish_advice(message, status, "پروفایلت کامل نیست. با /start آن را تکمیل کن.", main_menu_keyboard())
+        await _finish_advice(message, status, "برای آماده شدن پیشنهادهای دقیق‌تر، اطلاعات پروفایلت را با /start کامل کن.", main_menu_keyboard())
         return
 
     try:
@@ -63,7 +63,7 @@ async def _generate_advice(message: Message, user_id: int):
         await _finish_advice(
             message,
             status,
-            "فعلاً راهنمایی آماده نشد. کمی بعد دوباره تلاش کن.",
+            "فعلاً پیشنهاد مناسبی آماده نشد. دوباره تلاش کن؛ اگر مشکل ادامه داشت، کمی بعد برگرد.",
             retry_keyboard("advice:retry"),
         )
 
@@ -73,14 +73,14 @@ async def _generate_advice(message: Message, user_id: int):
 async def advice_handler(message: Message):
     user_id = getattr(getattr(message, "from_user", None), "id", None)
     if user_id is None:
-        await message.answer("شناسهٔ کاربری در دسترس نیست. لطفاً دوباره تلاش کن.")
+        await message.answer("به اطلاعات حساب تلگرامت دسترسی ندارم. دوباره تلاش کن.")
         return
     await _generate_advice(message, user_id)
 
 
 @router.callback_query(F.data == "advice:retry")
 async def retry_advice_callback(query: CallbackQuery):
-    await query.answer("در حال تلاش دوباره…")
+    await query.answer("دارم دوباره تلاش می‌کنم…")
     user_id = getattr(getattr(query, "from_user", None), "id", None)
     if user_id is None or query.message is None:
         return

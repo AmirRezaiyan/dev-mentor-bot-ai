@@ -32,13 +32,13 @@ async def _remove_review_keyboard(message: Message) -> None:
 async def start_skill_review(message: Message):
     telegram_id = getattr(getattr(message, "from_user", None), "id", None)
     if telegram_id is None:
-        await message.answer("شناسهٔ کاربری در دسترس نیست.")
+        await message.answer("به اطلاعات حساب تلگرامت دسترسی ندارم. دوباره تلاش کن.")
         return
     try:
         session = await sync_to_async(start_skill_review_sync)(telegram_id)
     except Exception:
         logger.exception("Could not start spaced-repetition review for telegram_id=%s", telegram_id)
-        await message.answer("فعلاً نتوانستم مرور مهارت‌ها را شروع کنم. کمی بعد دوباره تلاش کن.", reply_markup=main_menu_keyboard())
+        await message.answer("فعلاً جلسهٔ مرور آماده نشد. اطلاعات مرورهای قبلی حفظ شده؛ کمی بعد دوباره تلاش کن.", reply_markup=main_menu_keyboard())
         return
     if session is None:
         await message.answer("پروفایل پیدا نشد. ابتدا /start را بزن.", reply_markup=main_menu_keyboard())
@@ -77,44 +77,44 @@ async def skill_review_callback(query: CallbackQuery):
             await query.answer("مرور پایان یافت.")
             await query.message.answer("مرور مهارت‌ها متوقف شد.", reply_markup=main_menu_keyboard())
         else:
-            await query.answer("این جلسه دیگر فعال نیست.", show_alert=True)
+            await query.answer("این جلسهٔ مرور دیگر فعال نیست. برای دیدن مهارت‌های آمادهٔ مرور، /review_skills را بزن.", show_alert=True)
         return
     if len(parts) != 4:
-        await query.answer("گزینه معتبر نیست.", show_alert=True)
+        await query.answer("این گزینه معتبر نیست. یکی از پاسخ‌های نمایش‌داده‌شده را انتخاب کن.", show_alert=True)
         return
     _, session_key, raw_index, selected = parts
     try:
         index = int(raw_index)
     except ValueError:
-        await query.answer("شمارهٔ پرسش معتبر نیست.", show_alert=True)
+        await query.answer("شمارهٔ این پرسش معتبر نیست. جلسه را دوباره شروع کن.", show_alert=True)
         return
     try:
         result = await sync_to_async(answer_skill_review_sync)(telegram_id, session_key, index, selected)
     except Exception:
         logger.exception("Could not record spaced-repetition answer for telegram_id=%s", telegram_id)
-        await query.answer("ثبت پاسخ انجام نشد. دوباره تلاش کن.", show_alert=True)
+        await query.answer("پاسخت ثبت نشد. دوباره همان گزینه را انتخاب کن.", show_alert=True)
         return
 
     status = result.get("status")
     if status in {"stale", "cancelled", "already_completed", "invalid_state", "next", "completed"}:
         await _remove_review_keyboard(query.message)
     if status == "not_found":
-        await query.answer("این جلسه معتبر نیست یا متعلق به حساب دیگری است.", show_alert=True)
+        await query.answer("این جلسه معتبر نیست یا به حساب تو تعلق ندارد.", show_alert=True)
         return
     if status == "invalid":
         await query.answer("این گزینه معتبر نیست.", show_alert=True)
         return
     if status == "stale":
-        await query.answer("این پرسش قبلاً پاسخ داده شده است.", show_alert=True)
+        await query.answer("به این پرسش قبلاً پاسخ داده‌ای. پرسش بعدی را ادامه بده.", show_alert=True)
         return
     if status == "cancelled":
-        await query.answer("این جلسه لغو شده است.", show_alert=True)
+        await query.answer("این جلسه لغو شده است. هر زمان خواستی می‌توانی مرور تازه‌ای شروع کنی.", show_alert=True)
         return
     if status == "already_completed":
-        await query.answer("این مرور قبلاً تکمیل شده است.")
+        await query.answer("این جلسهٔ مرور قبلاً به پایان رسیده است.")
         return
     if status == "invalid_state":
-        await query.answer("وضعیت مرور معتبر نیست. جلسهٔ تازه‌ای شروع کن.", show_alert=True)
+        await query.answer("وضعیت این جلسه مشخص نیست. یک مرور تازه شروع کن.", show_alert=True)
         return
 
     await query.answer()

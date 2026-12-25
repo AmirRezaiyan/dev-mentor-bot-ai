@@ -23,13 +23,13 @@ async def _begin_submission(message: Message, user_id: int, state: FSMContext):
         user = await sync_to_async(lambda: BotUser.objects.filter(telegram_id=user_id).first())()
     except Exception:
         logger.exception("Could not load user before submission setup user_id=%s", user_id)
-        await message.answer("فعلاً نتوانستم وضعیت پروفایلت را بررسی کنم. کمی بعد دوباره تلاش کن.", reply_markup=main_menu_keyboard())
+        await message.answer("فعلاً بررسی پروفایلت انجام نشد. کمی بعد دوباره تلاش کن؛ اطلاعاتت حفظ شده است.", reply_markup=main_menu_keyboard())
         return
     if not user:
-        await message.answer("برای شروع، /start را بزن و پروفایلت را تکمیل کن.", reply_markup=main_menu_keyboard())
+        await message.answer("برای استفاده از این بخش، ابتدا پروفایلت را با /start کامل کن.", reply_markup=main_menu_keyboard())
         return
     if not (user.primary_language and user.experience_level and user.goal):
-        await message.answer("برای ارسال راه‌حل، ابتدا پروفایلت را با /start کامل کن.", reply_markup=main_menu_keyboard())
+        await message.answer("برای ارسال پاسخ تمرین، ابتدا زبان، سطح تجربه و هدفت را در پروفایل ثبت کن؛ /start را بزن.", reply_markup=main_menu_keyboard())
         return
 
     today = timezone.localdate()
@@ -37,21 +37,21 @@ async def _begin_submission(message: Message, user_id: int, state: FSMContext):
         dc = await sync_to_async(lambda: DailyChallenge.objects.filter(user=user, date=today).first())()
     except Exception:
         logger.exception("Could not load today's challenge before submission user_id=%s", user_id)
-        await message.answer("فعلاً نتوانستم چالش امروز را بررسی کنم. کمی بعد دوباره تلاش کن.", reply_markup=main_menu_keyboard())
+        await message.answer("فعلاً بررسی تمرین امروز انجام نشد. کمی بعد دوباره تلاش کن.", reply_markup=main_menu_keyboard())
         return
     if not dc:
-        await message.answer("هنوز چالش امروز را نگرفته‌ای. ابتدا /daily_challenge را بزن.", reply_markup=main_menu_keyboard())
+        await message.answer("هنوز تمرین امروز را دریافت نکرده‌ای. ابتدا /daily_challenge را بزن.", reply_markup=main_menu_keyboard())
         return
 
     try:
         attempt = await sync_to_async(lambda: ChallengeAttempt.objects.filter(user=user, date=today).first())()
     except Exception:
         logger.exception("Could not check today's attempt before submission user_id=%s", user_id)
-        await message.answer("فعلاً نتوانستم وضعیت تلاش امروز را بررسی کنم. کمی بعد دوباره تلاش کن.", reply_markup=main_menu_keyboard())
+        await message.answer("فعلاً وضعیت ارسال امروز مشخص نشد. کمی بعد دوباره تلاش کن.", reply_markup=main_menu_keyboard())
         return
     if attempt:
         await message.answer(
-            "✅ تلاش امروز قبلاً ثبت شده است.\nاز بخش «پیشرفت من» می‌توانی سابقه‌ات را ببینی.",
+            "✅ پاسخ امروزت قبلاً ثبت شده است.\nبرای دیدن نتیجه و سابقه، وارد بخش «پیشرفت من» شو.",
             reply_markup=main_menu_keyboard(),
         )
         return
@@ -59,7 +59,7 @@ async def _begin_submission(message: Message, user_id: int, state: FSMContext):
     try:
         cleanup_result = await clear_active_submission_state(state, user_id)
         if cleanup_result is False:
-            await message.answer("ارسال قبلی هنوز رزرو فعال دارد و نتوانستم آن را آزاد کنم. کمی بعد دوباره تلاش کن یا /cancel را بزن.")
+            await message.answer("یک ارسال قبلی هنوز در حال پردازش است. کمی بعد دوباره تلاش کن یا برای لغو آن /cancel را بزن.")
             return
         await state.clear()
         await state.set_state(ChallengeSubmission.awaiting_submission)
@@ -69,12 +69,12 @@ async def _begin_submission(message: Message, user_id: int, state: FSMContext):
         )
     except Exception:
         logger.exception("Could not initialize submission state user_id=%s", user_id)
-        await message.answer("نتوانستم حالت ارسال را شروع کنم. دوباره /challenge_done را بزن.", reply_markup=main_menu_keyboard())
+        await message.answer("آماده‌سازی بخش ارسال پاسخ انجام نشد. دوباره /challenge_done را بزن.", reply_markup=main_menu_keyboard())
         return
     await message.answer(
-        "<b>ارسال راه‌حل</b>\n\nکد را اینجا بفرست یا فایل متنی بارگذاری کن.\n"
+        "<b>ارسال پاسخ تمرین</b>\n\nکدت را در پیام بعدی بفرست یا فایل متنی آن را بارگذاری کن.\n"
         "پسوندهای مجاز: " + ", ".join(sorted(ALLOWED_SUBMISSION_EXTENSIONS)) + ". حداکثر اندازه: ۲۰۰ کیلوبایت.\n"
-        "پس از ارسال، راه‌حل بررسی و نتیجه برایت نمایش داده می‌شود. برای خروج «لغو عملیات» را بزن.",
+        "پس از دریافت کد، آن را بررسی می‌کنم و نتیجه و پیشنهادهای بهبود را نشان می‌دهم. برای انصراف، «لغو عملیات» را بزن.",
         parse_mode="HTML",
         reply_markup=submission_keyboard(),
     )
@@ -85,7 +85,7 @@ async def _begin_submission(message: Message, user_id: int, state: FSMContext):
 async def challenge_done_handler(message: Message, state: FSMContext):
     user_id = getattr(getattr(message, "from_user", None), "id", None)
     if user_id is None:
-        await message.answer("شناسهٔ کاربری در دسترس نیست. لطفاً دوباره تلاش کن.")
+        await message.answer("به اطلاعات حساب تلگرامت دسترسی ندارم. دوباره تلاش کن.")
         return
     await _begin_submission(message, user_id, state)
 
