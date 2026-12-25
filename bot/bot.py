@@ -19,6 +19,7 @@ from bot.handlers.roadmap import router as roadmap_router
 from bot.handlers.skill_progress import router as skill_progress_router
 from bot.handlers.skill_assessment import router as skill_assessment_router
 from bot.handlers.skill_review import router as skill_review_router
+from bot.handlers.project_learning import router as project_learning_router
 from bot.handlers.advice import router as advice_router
 from bot.middlewares.error_handler import global_error_handler
 
@@ -39,6 +40,7 @@ dp.include_router(roadmap_router)
 dp.include_router(skill_progress_router)
 dp.include_router(skill_assessment_router)
 dp.include_router(skill_review_router)
+dp.include_router(project_learning_router)
 dp.include_router(advice_router)
 dp.include_router(challenge_router)
 dp.include_router(challenge_done_router)
