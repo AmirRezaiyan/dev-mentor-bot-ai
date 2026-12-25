@@ -59,6 +59,8 @@ class ProjectLearningUITests(unittest.TestCase):
             page_size=5,
         )
         self.assertIn("صفحهٔ ۲ از ۲", rendered)
+        self.assertIn("\n", rendered)
+        self.assertNotIn(r"\n", rendered)
         self.assertIn("History 9", rendered)
         self.assertLess(len(rendered), MAX_MESSAGE_LENGTH)
 
@@ -156,6 +158,8 @@ class ProjectLearningUITests(unittest.TestCase):
         template_message = format_project_template(large_template)
         self.assertLessEqual(len(template_message), MAX_MESSAGE_LENGTH)
         self.assertIn("مرحلهٔ دیگر", template_message)
+        self.assertIn("\n", template_message)
+        self.assertNotIn(r"\n", template_message)
 
         project = SimpleNamespace(title="P" * 160)
         milestone = SimpleNamespace(

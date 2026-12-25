@@ -455,25 +455,25 @@ def format_project_template(template) -> str:
     level_labels = {"junior": "Junior", "mid": "Mid", "senior": "Senior"}
     levels = "، ".join(level_labels.get(level, level) for level in template.recommended_levels)
     preview_milestones = template.milestones[:6]
-    milestones = "\\n".join(
-        f"{index}. <b>{escape_html(item.title, 120)}</b>\\n"
+    milestones = "\n".join(
+        f"{index}. <b>{escape_html(item.title, 120)}</b>\n"
         f"   خروجی: {escape_html(item.deliverable, 260)}"
         for index, item in enumerate(preview_milestones, start=1)
     )
     remaining = len(template.milestones) - len(preview_milestones)
     if remaining:
         milestones += (
-            f"\\n... و {_persian_digits(remaining)} مرحلهٔ دیگر را "
+            f"\n... و {_persian_digits(remaining)} مرحلهٔ دیگر را "
             "پس از شروع پروژه می‌توانی ببینی."
         )
     return (
-        f"<b>🧩 {escape_html(template.title, 160)}</b>\\n\\n"
-        f"{escape_html(template.description, 750)}\\n\\n"
-        f"زبان: {escape_html(template.language, 60)}\\n"
-        f"سطح پیشنهادی: {escape_html(levels, 80)}\\n"
-        f"زمان تخمینی: {_persian_digits(template.estimated_hours)} ساعت\\n"
-        f"تعداد مرحله‌ها: {_persian_digits(len(template.milestones))}\\n\\n"
-        f"<b>مرحله‌ها</b>\\n{milestones}"
+        f"<b>🧩 {escape_html(template.title, 160)}</b>\n\n"
+        f"{escape_html(template.description, 750)}\n\n"
+        f"زبان: {escape_html(template.language, 60)}\n"
+        f"سطح پیشنهادی: {escape_html(levels, 80)}\n"
+        f"زمان تخمینی: {_persian_digits(template.estimated_hours)} ساعت\n"
+        f"تعداد مرحله‌ها: {_persian_digits(len(template.milestones))}\n\n"
+        f"<b>مرحله‌ها</b>\n{milestones}"
     )
 
 
@@ -486,7 +486,7 @@ def format_user_projects(
 ) -> str:
     projects = list(projects)
     if not projects:
-        return "<b>پروژه‌های من</b>\\n\\nهنوز پروژه‌ای شروع نکرده‌ای."
+        return "<b>پروژه‌های من</b>\n\nهنوز پروژه‌ای شروع نکرده‌ای."
 
     total_count = len(projects) if total_count is None else max(0, total_count)
     page_count = max(1, math.ceil(total_count / page_size))
@@ -499,13 +499,13 @@ def format_user_projects(
         percentage = round(completed * 100 / total) if total else 0
         status = "تکمیل‌شده" if project.status == "completed" else "در حال انجام"
         rows.append(
-            f"<b>{escape_html(project.title, 160)}</b> — {status}\\n"
+            f"<b>{escape_html(project.title, 160)}</b> — {status}\n"
             f"پیشرفت: {_persian_digits(completed)} از {_persian_digits(total)} مرحله ({_persian_digits(percentage)}٪)"
         )
     heading = "<b>📂 پروژه‌های من</b>"
     if page_count > 1:
         heading += f" — صفحهٔ {_persian_digits(page_number)} از {_persian_digits(page_count)}"
-    return heading + "\\n\\n" + "\\n\\n".join(rows)
+    return heading + "\n\n" + "\n\n".join(rows)
 
 
 def format_project_overview(project) -> str:
