@@ -1,0 +1,376 @@
+import logging
+
+from aiogram import F, Router
+from aiogram.filters import Command, StateFilter
+from aiogram.fsm.context import FSMContext
+from aiogram.types import CallbackQuery, Message
+from asgiref.sync import sync_to_async
+
+from bot.project_templates import get_template
+from bot.services.project_learning_service import (
+    ProjectLearningError,
+    complete_project_milestone_sync,
+    get_available_project_templates_sync,
+    get_project_sync,
+    get_user_projects_sync,
+    start_project_milestone_sync,
+    start_project_sync,
+)
+from bot.states import ProjectEvidenceSubmission
+from bot.ui.keyboards import (
+    CANCEL_BUTTON,
+    MENU_BUTTONS,
+    PROJECTS_BUTTON,
+    cancel_keyboard,
+    main_menu_keyboard,
+    project_catalog_keyboard,
+    project_milestone_keyboard,
+    project_overview_keyboard,
+    project_template_keyboard,
+)
+from bot.ui.messages import (
+    format_project_catalog,
+    format_project_completion,
+    format_project_milestone,
+    format_project_overview,
+    format_project_template,
+    format_user_projects,
+)
+
+router = Router()
+logger = logging.getLogger(__name__)
+
+
+async def _show_project(message: Message, telegram_id: int, project_id: int, *, edit: bool = True):
+    project = await sync_to_async(get_project_sync)(telegram_id, project_id)
+    if project is None:
+        await message.answer(
+            "این پروژه در حساب کاربری‌ات پیدا نشد یا دیگر در دسترس نیست.",
+            reply_markup=main_menu_keyboard(),
+        )
+        return None
+
+    text = format_project_overview(project)
+    keyboard = project_overview_keyboard(project)
+    if edit:
+        try:
+            await message.edit_text(text, parse_mode="HTML", reply_markup=keyboard)
+        except Exception:
+            logger.debug("Could not edit project overview message", exc_info=True)
+            await message.answer(text, parse_mode="HTML", reply_markup=keyboard)
+    else:
+        await message.answer(text, parse_mode="HTML", reply_markup=keyboard)
+    return project
+
+
+async def _show_catalog(message: Message, telegram_id: int, *, edit: bool = False):
+    templates = await sync_to_async(get_available_project_templates_sync)(telegram_id)
+    if templates is None:
+        await message.answer(
+            "برای شروع، /start را بزن و پروفایلت را تکمیل کن.",
+            reply_markup=main_menu_keyboard(),
+        )
+        return
+    projects = await sync_to_async(get_user_projects_sync)(telegram_id, status="active")
+    text = format_project_catalog(templates, projects)
+    keyboard = project_catalog_keyboard(templates, projects)
+    if edit:
+        try:
+            await message.edit_text(text, parse_mode="HTML", reply_markup=keyboard)
+        except Exception:
+            logger.debug("Could not edit project catalog message", exc_info=True)
+            await message.answer(text, parse_mode="HTML", reply_markup=keyboard)
+    else:
+        await message.answer(text, parse_mode="HTML", reply_markup=keyboard)
+
+
+@router.message(Command("projects"))
+@router.message(F.text == PROJECTS_BUTTON)
+async def projects_handler(message: Message):
+    telegram_id = getattr(getattr(message, "from_user", None), "id", None)
+    if telegram_id is None:
+        await message.answer("شناسهٔ کاربری در دسترس نیست.")
+        return
+    try:
+        await _show_catalog(message, telegram_id)
+    except Exception:
+        logger.exception("Could not load project catalog for telegram_id=%s", telegram_id)
+        await message.answer(
+            "فعلاً نتوانستم فهرست پروژه‌ها را بارگذاری کنم. کمی بعد دوباره تلاش کن.",
+            reply_markup=main_menu_keyboard(),
+        )
+
+
+@router.message(Command("project"))
+async def my_projects_handler(message: Message):
+    telegram_id = getattr(getattr(message, "from_user", None), "id", None)
+    if telegram_id is None:
+        await message.answer("شناسهٔ کاربری در دسترس نیست.")
+        return
+    try:
+        projects = await sync_to_async(get_user_projects_sync)(telegram_id)
+        if not projects:
+            await _show_catalog(message, telegram_id)
+            return
+        await message.answer(
+            format_user_projects(projects),
+            parse_mode="HTML",
+            reply_markup=project_catalog_keyboard((), projects),
+        )
+    except Exception:
+        logger.exception("Could not load learner projects for telegram_id=%s", telegram_id)
+        await message.answer(
+            "فعلاً نتوانستم پروژه‌هایت را بارگذاری کنم. کمی بعد دوباره تلاش کن.",
+            reply_markup=main_menu_keyboard(),
+        )
+
+
+@router.callback_query(F.data == "pbl:catalog")
+async def project_catalog_callback(query: CallbackQuery):
+    if query.message is None:
+        await query.answer("این پیام دیگر در دسترس نیست.", show_alert=True)
+        return
+    await query.answer()
+    await _show_catalog(query.message, query.from_user.id, edit=True)
+
+
+@router.callback_query(F.data.startswith("pbl:template:"))
+async def project_template_callback(query: CallbackQuery):
+    if query.message is None:
+        await query.answer("این پیام دیگر در دسترس نیست.", show_alert=True)
+        return
+    template_key = (query.data or "").removeprefix("pbl:template:")
+    try:
+        templates = await sync_to_async(get_available_project_templates_sync)(query.from_user.id)
+        template = get_template(template_key)
+    except KeyError:
+        await query.answer("این قالب پروژه دیگر در دسترس نیست.", show_alert=True)
+        return
+    if templates is None or template.key not in {item.key for item in templates}:
+        await query.answer("این پروژه برای پروفایل فعلی در دسترس نیست.", show_alert=True)
+        return
+    await query.answer()
+    await query.message.edit_text(
+        format_project_template(template),
+        parse_mode="HTML",
+        reply_markup=project_template_keyboard(template.key),
+    )
+
+
+@router.callback_query(F.data.startswith("pbl:start:"))
+async def project_start_callback(query: CallbackQuery, state: FSMContext):
+    if query.message is None:
+        await query.answer("این پیام دیگر در دسترس نیست.", show_alert=True)
+        return
+    if await state.get_state() == ProjectEvidenceSubmission.awaiting_evidence.state:
+        await query.answer("ابتدا مدرک مرحلهٔ فعلی را ارسال کن یا /cancel را بزن.", show_alert=True)
+        return
+    template_key = (query.data or "").removeprefix("pbl:start:")
+    try:
+        project = await sync_to_async(start_project_sync)(query.from_user.id, template_key)
+    except (KeyError, ProjectLearningError) as exc:
+        await query.answer(str(exc) or "شروع پروژه انجام نشد.", show_alert=True)
+        return
+    except Exception:
+        logger.exception("Could not start project for telegram_id=%s", query.from_user.id)
+        await query.answer("شروع پروژه انجام نشد؛ کمی بعد دوباره تلاش کن.", show_alert=True)
+        return
+    if project is None:
+        await query.answer("پروفایل پیدا نشد. ابتدا /start را بزن.", show_alert=True)
+        return
+    await query.answer("پروژه آماده است.")
+    await _show_project(query.message, query.from_user.id, project.pk)
+
+
+@router.callback_query(F.data.startswith("pbl:project:"))
+async def open_project_callback(query: CallbackQuery):
+    if query.message is None:
+        await query.answer("این پیام دیگر در دسترس نیست.", show_alert=True)
+        return
+    try:
+        project_id = int((query.data or "").removeprefix("pbl:project:"))
+    except (TypeError, ValueError):
+        await query.answer("شناسهٔ پروژه معتبر نیست.", show_alert=True)
+        return
+    project = await sync_to_async(get_project_sync)(query.from_user.id, project_id)
+    if project is None:
+        await query.answer("این پروژه در حساب کاربری‌ات پیدا نشد.", show_alert=True)
+        return
+    await query.answer()
+    await query.message.edit_text(
+        format_project_overview(project),
+        parse_mode="HTML",
+        reply_markup=project_overview_keyboard(project),
+    )
+
+
+@router.callback_query(F.data.startswith("pbl:milestone:"))
+async def open_project_milestone_callback(query: CallbackQuery):
+    if query.message is None:
+        await query.answer("این پیام دیگر در دسترس نیست.", show_alert=True)
+        return
+    try:
+        _, _, project_id, milestone_id = (query.data or "").split(":")
+        project_id, milestone_id = int(project_id), int(milestone_id)
+    except (TypeError, ValueError):
+        await query.answer("شناسهٔ مرحله معتبر نیست.", show_alert=True)
+        return
+    project = await sync_to_async(get_project_sync)(query.from_user.id, project_id)
+    if project is None:
+        await query.answer("این پروژه در حساب کاربری‌ات پیدا نشد.", show_alert=True)
+        return
+    milestone = next((item for item in project.milestones.all() if item.pk == milestone_id), None)
+    if milestone is None:
+        await query.answer("این مرحله متعلق به پروژهٔ انتخاب‌شده نیست.", show_alert=True)
+        return
+    await query.answer()
+    await query.message.edit_text(
+        format_project_milestone(project, milestone),
+        parse_mode="HTML",
+        reply_markup=project_milestone_keyboard(project.pk, milestone),
+    )
+
+
+@router.callback_query(F.data.startswith("pbl:start_milestone:"))
+async def start_project_milestone_callback(query: CallbackQuery, state: FSMContext):
+    if query.message is None:
+        await query.answer("این پیام دیگر در دسترس نیست.", show_alert=True)
+        return
+    if await state.get_state() == ProjectEvidenceSubmission.awaiting_evidence.state:
+        await query.answer("ابتدا مدرک مرحلهٔ فعلی را ارسال کن یا /cancel را بزن.", show_alert=True)
+        return
+    try:
+        _, _, _, project_id, milestone_id = (query.data or "").split(":")
+        project_id, milestone_id = int(project_id), int(milestone_id)
+        milestone = await sync_to_async(start_project_milestone_sync)(
+            query.from_user.id,
+            project_id,
+            milestone_id,
+        )
+    except (TypeError, ValueError):
+        await query.answer("شناسهٔ مرحله معتبر نیست.", show_alert=True)
+        return
+    except ProjectLearningError as exc:
+        await query.answer(str(exc), show_alert=True)
+        return
+    except Exception:
+        logger.exception("Could not start project milestone for telegram_id=%s", query.from_user.id)
+        await query.answer("شروع مرحله انجام نشد؛ دوباره تلاش کن.", show_alert=True)
+        return
+    await query.answer("مرحله شروع شد.")
+    await query.message.edit_text(
+        format_project_milestone(
+            await sync_to_async(get_project_sync)(query.from_user.id, project_id),
+            milestone,
+        ),
+        parse_mode="HTML",
+        reply_markup=project_milestone_keyboard(project_id, milestone),
+    )
+
+
+@router.callback_query(F.data.startswith("pbl:submit_milestone:"))
+async def request_project_milestone_evidence_callback(query: CallbackQuery, state: FSMContext):
+    if query.message is None:
+        await query.answer("این پیام دیگر در دسترس نیست.", show_alert=True)
+        return
+    if await state.get_state() is not None:
+        await query.answer("ابتدا عملیات فعلی را تمام کن یا /cancel را بزن.", show_alert=True)
+        return
+    try:
+        _, _, _, project_id, milestone_id = (query.data or "").split(":")
+        project_id, milestone_id = int(project_id), int(milestone_id)
+    except (TypeError, ValueError):
+        await query.answer("شناسهٔ مرحله معتبر نیست.", show_alert=True)
+        return
+    project = await sync_to_async(get_project_sync)(query.from_user.id, project_id)
+    if project is None or project.status != "active":
+        await query.answer("این پروژه فعال نیست یا به حساب تو تعلق ندارد.", show_alert=True)
+        return
+    milestone = next((item for item in project.milestones.all() if item.pk == milestone_id), None)
+    if milestone is None or milestone.status != "in_progress":
+        await query.answer("این مرحله آمادهٔ ثبت مدرک نیست.", show_alert=True)
+        return
+
+    await state.set_state(ProjectEvidenceSubmission.awaiting_evidence)
+    await state.update_data(project_id=project_id, milestone_id=milestone_id)
+    await query.answer()
+    await query.message.answer(
+        "<b>ثبت خروجی مرحله</b>\n\n"
+        "لینک مخزن یا یک توضیح کوتاه از پیاده‌سازی و نحوهٔ بررسی معیارهای پذیرش را بفرست. "
+        "حداقل ۲۰ و حداکثر ۱۵۰۰ نویسه.\n\n"
+        "اطلاعات محرمانه، رمز عبور یا کلید API را ارسال نکن. "
+        "این مدرک برای ثبت پیشرفت آموزشی نگهداری می‌شود و به‌صورت خودکار صحت کد را تأیید نمی‌کند.\n\n"
+        "برای لغو، /cancel را بزن.",
+        parse_mode="HTML",
+        reply_markup=cancel_keyboard("توضیح یا لینک خروجی مرحله را بفرست"),
+    )
+
+
+@router.message(StateFilter(ProjectEvidenceSubmission.awaiting_evidence), Command("cancel"))
+@router.message(StateFilter(ProjectEvidenceSubmission.awaiting_evidence), F.text == CANCEL_BUTTON)
+async def cancel_project_evidence_submission(message: Message, state: FSMContext):
+    await state.clear()
+    await message.answer(
+        "ثبت مدرک لغو شد؛ وضعیت مرحله تغییر نکرد.",
+        reply_markup=main_menu_keyboard(),
+    )
+
+
+@router.message(StateFilter(ProjectEvidenceSubmission.awaiting_evidence))
+async def submit_project_milestone_evidence(message: Message, state: FSMContext):
+    telegram_id = getattr(getattr(message, "from_user", None), "id", None)
+    evidence = getattr(message, "text", None)
+    if telegram_id is None:
+        await message.answer("شناسهٔ کاربری در دسترس نیست.")
+        return
+    if not isinstance(evidence, str):
+        await message.answer("مدرک را به‌صورت متن یا لینک ارسال کن؛ برای لغو /cancel را بزن.")
+        return
+    if evidence.strip() in MENU_BUTTONS or evidence.strip().startswith("/"):
+        await message.answer("برای ثبت مدرک، متن یا لینک خروجی را بفرست. برای خروج /cancel را بزن.")
+        return
+
+    data = await state.get_data()
+    try:
+        project_id = int(data.get("project_id"))
+        milestone_id = int(data.get("milestone_id"))
+    except (TypeError, ValueError):
+        await state.clear()
+        await message.answer("اطلاعات این مرحله منقضی شده است. دوباره /project را بزن.")
+        return
+
+    try:
+        result = await sync_to_async(complete_project_milestone_sync)(
+            telegram_id,
+            project_id,
+            milestone_id,
+            evidence,
+        )
+    except ProjectLearningError as exc:
+        await message.answer(str(exc))
+        return
+    except Exception:
+        logger.exception("Could not save project evidence for telegram_id=%s", telegram_id)
+        await message.answer("ثبت مدرک انجام نشد؛ وضعیت مرحله تغییر نکرد. دوباره تلاش کن.")
+        return
+
+    await state.clear()
+    project = await sync_to_async(get_project_sync)(telegram_id, project_id)
+    if project is None:
+        await message.answer("مدرک ثبت شد، اما پروژه دیگر در دسترس نیست.", reply_markup=main_menu_keyboard())
+        return
+    if result.get("status") == "already_completed":
+        await message.answer("این مرحله قبلاً تکمیل شده بود؛ مدرک قبلی بدون تغییر باقی ماند.")
+    if project.status == "completed":
+        await message.answer(
+            format_project_completion(project),
+            parse_mode="HTML",
+            reply_markup=main_menu_keyboard(),
+        )
+        return
+    await message.answer(
+        "✅ مدرک ثبت شد و مرحله تکمیل شد. مرحلهٔ بعدی باز است.\n\n"
+        + format_project_overview(project),
+        parse_mode="HTML",
+        reply_markup=project_overview_keyboard(project),
+    )

@@ -24,3 +24,7 @@ class CodeReviewSubmission(StatesGroup):
 
 class GitHubExplanation(StatesGroup):
     awaiting_url = State()
+
+
+class ProjectEvidenceSubmission(StatesGroup):
+    awaiting_evidence = State()

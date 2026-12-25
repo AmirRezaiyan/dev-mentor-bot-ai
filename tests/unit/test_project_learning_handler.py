@@ -1,0 +1,239 @@
+import unittest
+import uuid
+from types import SimpleNamespace
+
+from asgiref.sync import sync_to_async
+from tests import support
+from bot.handlers import project_learning as project_handler
+from bot.models import BotUser, ProjectMilestone, UserProject
+from bot.states import ProjectEvidenceSubmission
+
+
+class FakeState:
+    def __init__(self):
+        self.value = None
+        self.data = {}
+
+    async def get_state(self):
+        return self.value
+
+    async def set_state(self, value):
+        self.value = value.state
+
+    async def update_data(self, **values):
+        self.data.update(values)
+
+    async def get_data(self):
+        return dict(self.data)
+
+    async def clear(self):
+        self.value = None
+        self.data.clear()
+
+
+class FakeMessage:
+    def __init__(self, user_id, message_id=100, text=None):
+        self.from_user = SimpleNamespace(id=user_id)
+        self.message_id = message_id
+        self.text = text
+        self.answers = []
+        self.edits = []
+        self.reply_markup = None
+
+    async def answer(self, text, **kwargs):
+        self.answers.append((text, kwargs))
+        self.reply_markup = kwargs.get("reply_markup")
+        return self
+
+    async def edit_text(self, text, **kwargs):
+        self.edits.append((text, kwargs))
+        self.reply_markup = kwargs.get("reply_markup")
+        return self
+
+    async def edit_reply_markup(self, **kwargs):
+        self.reply_markup = kwargs.get("reply_markup")
+
+
+class FakeCallback:
+    def __init__(self, data, message, user_id):
+        self.data = data
+        self.message = message
+        self.from_user = SimpleNamespace(id=user_id)
+        self.answers = []
+
+    async def answer(self, text=None, **kwargs):
+        self.answers.append((text, kwargs))
+
+
+class ProjectLearningHandlerTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.user = BotUser.objects.create(
+            telegram_id=uuid.uuid4().int % 9_000_000_000 + 1_000_000,
+            primary_language="Python",
+            experience_level="mid",
+            goal="Backend developer",
+        )
+        self.other_user = BotUser.objects.create(
+            telegram_id=uuid.uuid4().int % 9_000_000_000 + 1_000_000,
+            primary_language="Python",
+            experience_level="junior",
+            goal="Learn Python",
+        )
+
+    async def _create_project(self):
+        return await sync_to_async(project_handler.start_project_sync)(
+            self.user.telegram_id,
+            "backend_task_api",
+        )
+
+    async def test_project_catalog_lists_templates_for_profile_language(self):
+        message = FakeMessage(self.user.telegram_id)
+
+        await project_handler.projects_handler(message)
+
+        self.assertIn("یادگیری مبتنی بر پروژه", message.answers[-1][0])
+        callbacks = [
+            button.callback_data
+            for row in message.reply_markup.inline_keyboard
+            for button in row
+        ]
+        self.assertIn("pbl:template:backend_task_api", callbacks)
+        self.assertIn("pbl:template:django_rest_api", callbacks)
+
+    async def test_project_start_creates_a_personal_workspace(self):
+        message = FakeMessage(self.user.telegram_id)
+        query = FakeCallback("pbl:start:backend_task_api", message, self.user.telegram_id)
+
+        await project_handler.project_start_callback(query, FakeState())
+
+        self.assertEqual(UserProject.objects.filter(user=self.user, status="active").count(), 1)
+        self.assertIn("Task Management REST API", message.edits[-1][0])
+
+    async def test_other_user_cannot_open_an_existing_project(self):
+        project = await self._create_project()
+        message = FakeMessage(self.other_user.telegram_id)
+        query = FakeCallback(f"pbl:project:{project.pk}", message, self.other_user.telegram_id)
+
+        await project_handler.open_project_callback(query)
+
+        self.assertTrue(query.answers[-1][1].get("show_alert"))
+        self.assertFalse(message.edits)
+
+    async def test_other_user_cannot_open_a_milestone_detail(self):
+        project = await self._create_project()
+        milestone = project.milestones.first()
+        message = FakeMessage(self.other_user.telegram_id)
+        query = FakeCallback(
+            f"pbl:milestone:{project.pk}:{milestone.pk}",
+            message,
+            self.other_user.telegram_id,
+        )
+
+        await project_handler.open_project_milestone_callback(query)
+
+        self.assertTrue(query.answers[-1][1].get("show_alert"))
+        self.assertFalse(message.edits)
+
+    async def test_stale_milestone_callback_cannot_skip_previous_steps(self):
+        project = await self._create_project()
+        milestones = list(project.milestones.all())
+        message = FakeMessage(self.user.telegram_id)
+        query = FakeCallback(
+            f"pbl:start_milestone:{project.pk}:{milestones[1].pk}",
+            message,
+            self.user.telegram_id,
+        )
+
+        await project_handler.start_project_milestone_callback(query, FakeState())
+
+        self.assertTrue(query.answers[-1][1].get("show_alert"))
+        await sync_to_async(milestones[1].refresh_from_db)()
+        self.assertEqual(milestones[1].status, "pending")
+
+    async def test_user_can_submit_evidence_and_unlock_next_milestone(self):
+        project = await self._create_project()
+        milestone = project.milestones.first()
+        await sync_to_async(project_handler.start_project_milestone_sync)(
+            self.user.telegram_id,
+            project.pk,
+            milestone.pk,
+        )
+        state = FakeState()
+        message = FakeMessage(self.user.telegram_id)
+        query = FakeCallback(
+            f"pbl:submit_milestone:{project.pk}:{milestone.pk}",
+            message,
+            self.user.telegram_id,
+        )
+
+        await project_handler.request_project_milestone_evidence_callback(query, state)
+        self.assertEqual(state.value, ProjectEvidenceSubmission.awaiting_evidence.state)
+
+        evidence_message = FakeMessage(
+            self.user.telegram_id,
+            text="Defined the task resources, endpoint methods, validation rules, and error responses.",
+        )
+        await project_handler.submit_project_milestone_evidence(evidence_message, state)
+
+        await sync_to_async(milestone.refresh_from_db)()
+        self.assertEqual(milestone.status, "completed")
+        self.assertIsNone(state.value)
+        self.assertIn("مرحلهٔ بعدی باز است", evidence_message.answers[-1][0])
+
+    async def test_invalid_evidence_keeps_the_submission_state_active(self):
+        project = await self._create_project()
+        milestone = project.milestones.first()
+        await sync_to_async(project_handler.start_project_milestone_sync)(
+            self.user.telegram_id,
+            project.pk,
+            milestone.pk,
+        )
+        state = FakeState()
+        await state.set_state(ProjectEvidenceSubmission.awaiting_evidence)
+        await state.update_data(project_id=project.pk, milestone_id=milestone.pk)
+        message = FakeMessage(self.user.telegram_id, text="too short")
+
+        await project_handler.submit_project_milestone_evidence(message, state)
+
+        self.assertEqual(state.value, ProjectEvidenceSubmission.awaiting_evidence.state)
+        self.assertIn("حداقل ۲۰ نویسه", message.answers[-1][0])
+
+    async def test_user_can_cancel_evidence_submission_without_completing_milestone(self):
+        project = await self._create_project()
+        milestone = project.milestones.first()
+        state = FakeState()
+        await state.set_state(ProjectEvidenceSubmission.awaiting_evidence)
+        await state.update_data(project_id=project.pk, milestone_id=milestone.pk)
+        message = FakeMessage(self.user.telegram_id, text="/cancel")
+
+        await project_handler.cancel_project_evidence_submission(message, state)
+
+        self.assertIsNone(state.value)
+        self.assertEqual(milestone.status, "pending")
+        self.assertIn("لغو شد", message.answers[-1][0])
+
+    async def test_project_template_callback_rejects_template_for_another_language(self):
+        self.user.primary_language = "JavaScript"
+        await sync_to_async(self.user.save)(update_fields=("primary_language",))
+        message = FakeMessage(self.user.telegram_id)
+        query = FakeCallback("pbl:template:django_rest_api", message, self.user.telegram_id)
+
+        await project_handler.project_template_callback(query)
+
+        self.assertTrue(query.answers[-1][1].get("show_alert"))
+        self.assertFalse(message.edits)
+
+    async def test_catalog_button_cannot_replace_an_active_evidence_submission(self):
+        state = FakeState()
+        await state.set_state(ProjectEvidenceSubmission.awaiting_evidence)
+        message = FakeMessage(self.user.telegram_id)
+        query = FakeCallback("pbl:start:backend_task_api", message, self.user.telegram_id)
+
+        await project_handler.project_start_callback(query, state)
+
+        self.assertTrue(query.answers[-1][1].get("show_alert"))
+        self.assertFalse(UserProject.objects.filter(user=self.user).exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

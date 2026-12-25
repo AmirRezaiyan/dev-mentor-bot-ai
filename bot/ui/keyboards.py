@@ -48,7 +48,7 @@ def main_menu_keyboard() -> ReplyKeyboardMarkup:
             [KeyboardButton(text=PROGRESS_BUTTON), KeyboardButton(text=PROFILE_BUTTON)],
             [KeyboardButton(text=ROADMAP_BUTTON)],
             [KeyboardButton(text=SKILLS_BUTTON)],
-            [KeyboardButton(text=ASSESSMENT_BUTTON), KeyboardButton(text=REVIEW_SKILLS_BUTTON)],
+            [KeyboardButton(text=ASSESSMENT_BUTTON), KeyboardButton(text=REVIEW_SKILLS_BUTTON)],\n            [KeyboardButton(text=PROJECTS_BUTTON)],
             [KeyboardButton(text=CODE_REVIEW_BUTTON)],
             [KeyboardButton(text=ADVICE_BUTTON), KeyboardButton(text=GITHUB_BUTTON)],
             [KeyboardButton(text=DEBUG_BUTTON), KeyboardButton(text=HELP_BUTTON)],
@@ -293,3 +293,74 @@ def skill_review_keyboard(session_key: str, question: dict) -> InlineKeyboardMar
         InlineKeyboardButton(text="پایان مرور", callback_data=f"skillreview:cancel:{session_key}")
     ])
     return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def project_catalog_keyboard(templates, projects=()) -> InlineKeyboardMarkup:
+    rows = []
+    for project in projects[:5]:
+        marker = "✅" if project.status == "completed" else "▶"
+        rows.append([
+            InlineKeyboardButton(
+                text=f"{marker} {project.title}"[:60],
+                callback_data=f"pbl:project:{project.pk}",
+            )
+        ])
+    for template in templates:
+        rows.append([
+            InlineKeyboardButton(
+                text=f"🧩 {template.title}"[:60],
+                callback_data=f"pbl:template:{template.key}",
+            )
+        ])
+    rows.append([InlineKeyboardButton(text="🏠 منوی اصلی", callback_data="nav:menu")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def project_template_keyboard(template_key: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text="🚀 شروع این پروژه", callback_data=f"pbl:start:{template_key}")],
+            [InlineKeyboardButton(text="‹ بازگشت به فهرست", callback_data="pbl:catalog")],
+        ]
+    )
+
+
+def project_overview_keyboard(project) -> InlineKeyboardMarkup:
+    icons = {"pending": "▫️", "in_progress": "▶", "completed": "✅"}
+    rows = [
+        [
+            InlineKeyboardButton(
+                text=f"{icons.get(item.status, '•')} {item.title}"[:60],
+                callback_data=f"pbl:milestone:{project.pk}:{item.pk}",
+            )
+        ]
+        for item in project.milestones.all()
+    ]
+    rows.append([InlineKeyboardButton(text="‹ فهرست پروژه‌ها", callback_data="pbl:catalog")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def project_milestone_keyboard(project_id: int, milestone) -> InlineKeyboardMarkup:
+    rows = []
+    if milestone.status == "pending":
+        rows.append([
+            InlineKeyboardButton(
+                text="▶ شروع این مرحله",
+                callback_data=f"pbl:start_milestone:{project_id}:{milestone.pk}",
+            )
+        ])
+    elif milestone.status == "in_progress":
+        rows.append([
+            InlineKeyboardButton(
+                text="📨 ثبت خروجی و تکمیل مرحله",
+                callback_data=f"pbl:submit_milestone:{project_id}:{milestone.pk}",
+            )
+        ])
+    rows.append([
+        InlineKeyboardButton(
+            text="‹ بازگشت به پروژه",
+            callback_data=f"pbl:project:{project_id}",
+        )
+    ])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+\n

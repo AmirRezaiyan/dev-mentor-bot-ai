@@ -32,7 +32,7 @@ class UIComponentTests(unittest.TestCase):
         markup = main_menu_keyboard()
         labels = [button.text for row in markup.keyboard for button in row]
 
-        self.assertEqual(len(labels), 13)
+        self.assertEqual(len(labels), 14)
         self.assertIn("🔥 چالش روز", labels)
         self.assertIn("📨 ارسال راه‌حل", labels)
         self.assertIn("❔ راهنما", labels)
@@ -40,7 +40,7 @@ class UIComponentTests(unittest.TestCase):
         self.assertIn("📊 مهارت‌ها و نقاط ضعف", labels)
         self.assertIn("🧪 بررسی کد", labels)
         self.assertIn("🎯 سنجش مهارت", labels)
-        self.assertIn("🔁 مرور مهارت‌ها", labels)
+        self.assertIn("🔁 مرور مهارت‌ها", labels)\n        self.assertIn("🧱 پروژه‌های عملی", labels)
 
     def test_roadmap_setup_and_node_keyboards_expose_safe_actions(self):
         template = get_template("django_backend")
