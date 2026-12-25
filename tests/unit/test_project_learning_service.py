@@ -264,6 +264,19 @@ class ProjectLearningServiceTests(unittest.TestCase):
                 milestones[1].pk,
             )
 
+    def test_database_rejects_template_versions_above_positive_smallint_range(self):
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                UserProject.objects.create(
+                    user=self.user,
+                    template_key="too_large_version",
+                    template_version=32768,
+                    title="Version out of range",
+                    description="The version must fit the declared database field.",
+                    language="Python",
+                    project_snapshot={},
+                )
+
     def test_database_rejects_non_positive_template_versions(self):
         with self.assertRaises(IntegrityError):
             with transaction.atomic():

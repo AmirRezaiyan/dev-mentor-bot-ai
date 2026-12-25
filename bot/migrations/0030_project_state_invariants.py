@@ -10,7 +10,7 @@ class Migration(migrations.Migration):
         migrations.AddConstraint(
             model_name="userproject",
             constraint=models.CheckConstraint(
-                condition=Q(template_version__gt=0),
+                condition=Q(template_version__gte=1, template_version__lte=32767),
                 name="userproject_template_version_positive",
             ),
         ),

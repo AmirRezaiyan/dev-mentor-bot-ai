@@ -34,6 +34,11 @@ class ProjectTemplateTests(unittest.TestCase):
         self.assertNotIn("django", referenced_skills)
         self.assertTrue(referenced_skills.issubset(SKILLS))
 
+    def test_template_version_respects_positive_small_integer_storage_range(self):
+        template = get_template("backend_task_api")
+        with self.assertRaises(ProjectTemplateValidationError):
+            validate_template(replace(template, version=32768))
+
     def test_template_lookup_and_language_filtering(self):
         self.assertEqual(get_template("backend_task_api").key, "backend_task_api")
         self.assertEqual(

@@ -480,7 +480,7 @@ class UserProject(models.Model):
                 name="userproject_valid_status",
             ),
             models.CheckConstraint(
-                condition=Q(template_version__gt=0),
+                condition=Q(template_version__gte=1, template_version__lte=32767),
                 name="userproject_template_version_positive",
             ),
             models.CheckConstraint(
