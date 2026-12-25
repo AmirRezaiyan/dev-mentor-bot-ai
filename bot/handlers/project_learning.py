@@ -219,15 +219,28 @@ async def open_project_milestone_callback(query: CallbackQuery):
     if project is None:
         await query.answer("این پروژه در حساب کاربری‌ات پیدا نشد.", show_alert=True)
         return
-    milestone = next((item for item in project.milestones.all() if item.pk == milestone_id), None)
+    milestones = list(project.milestones.all())
+    milestone = next((item for item in milestones if item.pk == milestone_id), None)
     if milestone is None:
         await query.answer("این مرحله متعلق به پروژهٔ انتخاب‌شده نیست.", show_alert=True)
         return
+    can_start = (
+        milestone.status == "pending"
+        and all(
+            item.status == "completed"
+            for item in milestones
+            if item.position < milestone.position
+        )
+    )
     await query.answer()
     await query.message.edit_text(
         format_project_milestone(project, milestone),
         parse_mode="HTML",
-        reply_markup=project_milestone_keyboard(project.pk, milestone),
+        reply_markup=project_milestone_keyboard(
+            project.pk,
+            milestone,
+            can_start=can_start,
+        ),
     )
 
 

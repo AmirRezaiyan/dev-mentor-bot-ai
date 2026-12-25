@@ -330,22 +330,32 @@ def project_template_keyboard(template_key: str) -> InlineKeyboardMarkup:
 
 def project_overview_keyboard(project) -> InlineKeyboardMarkup:
     icons = {"pending": "▫️", "in_progress": "▶", "completed": "✅"}
-    rows = [
-        [
+    rows = []
+    previous_steps_completed = True
+    for item in project.milestones.all():
+        icon = icons.get(item.status, "•")
+        if item.status != "completed" and not previous_steps_completed:
+            icon = "🔒"
+        rows.append([
             InlineKeyboardButton(
-                text=f"{icons.get(item.status, '•')} {item.title}"[:60],
+                text=f"{icon} {item.title}"[:60],
                 callback_data=f"pbl:milestone:{project.pk}:{item.pk}",
             )
-        ]
-        for item in project.milestones.all()
-    ]
+        ])
+        if item.status != "completed":
+            previous_steps_completed = False
     rows.append([InlineKeyboardButton(text="‹ فهرست پروژه‌ها", callback_data="pbl:catalog")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def project_milestone_keyboard(project_id: int, milestone) -> InlineKeyboardMarkup:
+def project_milestone_keyboard(
+    project_id: int,
+    milestone,
+    *,
+    can_start: bool = False,
+) -> InlineKeyboardMarkup:
     rows = []
-    if milestone.status == "pending":
+    if milestone.status == "pending" and can_start:
         rows.append([
             InlineKeyboardButton(
                 text="▶ شروع این مرحله",

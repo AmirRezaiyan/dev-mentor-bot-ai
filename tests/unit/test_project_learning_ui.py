@@ -43,16 +43,39 @@ class ProjectLearningUITests(unittest.TestCase):
             ["pbl:milestone:7:11", "pbl:milestone:7:12", "pbl:catalog"],
         )
 
-        pending_markup = project_milestone_keyboard(7, pending)
+        pending_markup = project_milestone_keyboard(7, pending, can_start=True)
+        locked_markup = project_milestone_keyboard(7, pending, can_start=False)
         active_markup = project_milestone_keyboard(7, active)
         self.assertEqual(
             pending_markup.inline_keyboard[0][0].callback_data,
             "pbl:start_milestone:7:11",
         )
         self.assertEqual(
+            [button.callback_data for row in locked_markup.inline_keyboard for button in row],
+            ["pbl:project:7"],
+        )
+        self.assertEqual(
             active_markup.inline_keyboard[0][0].callback_data,
             "pbl:submit_milestone:7:12",
         )
+
+    def test_project_overview_marks_future_milestones_as_locked(self):
+        milestones = [
+            SimpleNamespace(pk=1, title="First", status="in_progress"),
+            SimpleNamespace(pk=2, title="Second", status="pending"),
+            SimpleNamespace(pk=3, title="Third", status="pending"),
+        ]
+        project = SimpleNamespace(
+            pk=9,
+            milestones=SimpleNamespace(all=lambda: milestones),
+        )
+
+        markup = project_overview_keyboard(project)
+        labels = [row[0].text for row in markup.inline_keyboard[:3]]
+
+        self.assertIn("▶ First", labels[0])
+        self.assertIn("🔒 Second", labels[1])
+        self.assertIn("🔒 Third", labels[2])
 
     def test_project_catalog_template_and_progress_messages_escape_dynamic_values(self):
         template = get_template("backend_task_api")
