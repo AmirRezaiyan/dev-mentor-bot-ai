@@ -1,0 +1,220 @@
+import unittest
+import uuid
+
+from tests import support
+from bot.models import BotUser, ProjectMilestone, UserProject
+from bot.services.project_learning_service import (
+    ProjectNotFoundError,
+    ProjectTransitionError,
+    complete_project_milestone_sync,
+    get_available_project_templates_sync,
+    get_project_sync,
+    get_user_projects_sync,
+    start_project_milestone_sync,
+    start_project_sync,
+)
+
+
+class ProjectLearningServiceTests(unittest.TestCase):
+    def setUp(self):
+        self.user = BotUser.objects.create(
+            telegram_id=uuid.uuid4().int % 9_000_000_000 + 1_000_000,
+            primary_language="Python",
+            experience_level="mid",
+            goal="Backend developer",
+        )
+        self.other_user = BotUser.objects.create(
+            telegram_id=uuid.uuid4().int % 9_000_000_000 + 1_000_000,
+            primary_language="Python",
+            experience_level="junior",
+            goal="Learn Python",
+        )
+
+    def _start(self, key="backend_task_api"):
+        return start_project_sync(self.user.telegram_id, key)
+
+    def test_project_start_is_idempotent_and_creates_a_persistent_snapshot(self):
+        first = self._start()
+        second = self._start()
+
+        self.assertEqual(first.pk, second.pk)
+        self.assertEqual(first.status, "active")
+        self.assertEqual(first.project_snapshot["template_version"], 1)
+        self.assertEqual(first.language, "Python")
+        self.assertEqual(first.milestones.count(), 5)
+        self.assertEqual(UserProject.objects.filter(user=self.user, status="active").count(), 1)
+
+    def test_user_project_list_and_detail_are_scoped_to_the_owner(self):
+        project = self._start()
+
+        self.assertEqual([item.pk for item in get_user_projects_sync(self.user.telegram_id)], [project.pk])
+        self.assertEqual(get_project_sync(self.user.telegram_id, project.pk).pk, project.pk)
+        self.assertIsNone(get_project_sync(self.other_user.telegram_id, project.pk))
+        self.assertEqual(get_user_projects_sync(self.other_user.telegram_id), [])
+
+    def test_missing_user_and_invalid_project_identifiers_are_handled(self):
+        self.assertIsNone(start_project_sync(-1, "backend_task_api"))
+        self.assertIsNone(get_project_sync(self.user.telegram_id, True))
+        self.assertIsNone(get_project_sync(self.user.telegram_id, -1))
+        with self.assertRaises(ValueError):
+            get_user_projects_sync(self.user.telegram_id, "archived")
+
+    def test_non_python_user_only_receives_language_neutral_project_templates(self):
+        self.user.primary_language = "JavaScript"
+        self.user.save(update_fields=("primary_language",))
+
+        templates = get_available_project_templates_sync(self.user.telegram_id)
+
+        self.assertEqual([item.key for item in templates], ["backend_task_api"])
+        with self.assertRaises(ProjectTransitionError):
+            start_project_sync(self.user.telegram_id, "django_rest_api")
+
+    def test_unknown_template_is_rejected(self):
+        with self.assertRaises(KeyError):
+            self._start("not-a-real-template")
+
+    def test_milestones_must_be_started_in_order(self):
+        project = self._start()
+        milestones = list(project.milestones.all())
+
+        with self.assertRaises(ProjectTransitionError):
+            start_project_milestone_sync(self.user.telegram_id, project.pk, milestones[1].pk)
+
+        started = start_project_milestone_sync(self.user.telegram_id, project.pk, milestones[0].pk)
+        self.assertEqual(started.status, "in_progress")
+        self.assertEqual(
+            start_project_milestone_sync(self.user.telegram_id, project.pk, milestones[0].pk).pk,
+            milestones[0].pk,
+        )
+
+    def test_milestone_start_and_completion_are_owner_scoped(self):
+        project = self._start()
+        milestone = project.milestones.first()
+
+        with self.assertRaises(ProjectNotFoundError):
+            start_project_milestone_sync(self.other_user.telegram_id, project.pk, milestone.pk)
+
+        with self.assertRaises(ProjectNotFoundError):
+            start_project_milestone_sync(self.user.telegram_id, project.pk, milestone.pk + 100000)
+
+    def test_evidence_is_required_and_bounded_before_milestone_completion(self):
+        project = self._start()
+        milestone = project.milestones.first()
+        start_project_milestone_sync(self.user.telegram_id, project.pk, milestone.pk)
+
+        with self.assertRaises(ProjectTransitionError):
+            complete_project_milestone_sync(self.user.telegram_id, project.pk, milestone.pk, "too short")
+        with self.assertRaises(ProjectTransitionError):
+            complete_project_milestone_sync(self.user.telegram_id, project.pk, milestone.pk, "x" * 1501)
+
+        milestone.refresh_from_db()
+        self.assertEqual(milestone.status, "in_progress")
+        self.assertEqual(milestone.evidence, "")
+
+    def test_pending_milestone_cannot_be_completed_without_starting(self):
+        project = self._start()
+        milestone = project.milestones.first()
+
+        with self.assertRaises(ProjectTransitionError):
+            complete_project_milestone_sync(
+                self.user.telegram_id,
+                project.pk,
+                milestone.pk,
+                "Implemented the first milestone and verified its requirements.",
+            )
+
+        self.assertEqual(milestone.status, "pending")
+
+    def test_completion_requires_evidence_and_unlocks_only_the_next_milestone(self):
+        project = self._start()
+        milestones = list(project.milestones.all())
+        evidence = "Defined the resources, endpoint methods, validation, and error responses."
+
+        start_project_milestone_sync(self.user.telegram_id, project.pk, milestones[0].pk)
+        result = complete_project_milestone_sync(
+            self.user.telegram_id,
+            project.pk,
+            milestones[0].pk,
+            evidence,
+        )
+
+        self.assertEqual(result["status"], "completed")
+        self.assertFalse(result["project_completed"])
+        milestones[0].refresh_from_db()
+        self.assertEqual(milestones[0].status, "completed")
+        self.assertEqual(milestones[0].evidence, evidence)
+        self.assertIsNotNone(milestones[0].completed_at)
+
+        started_next = start_project_milestone_sync(
+            self.user.telegram_id,
+            project.pk,
+            milestones[1].pk,
+        )
+        self.assertEqual(started_next.status, "in_progress")
+
+    def test_duplicate_completion_does_not_overwrite_existing_evidence(self):
+        project = self._start()
+        milestone = project.milestones.first()
+        start_project_milestone_sync(self.user.telegram_id, project.pk, milestone.pk)
+        original = "Implemented and tested the first milestone with the documented acceptance criteria."
+        complete_project_milestone_sync(self.user.telegram_id, project.pk, milestone.pk, original)
+
+        result = complete_project_milestone_sync(
+            self.user.telegram_id,
+            project.pk,
+            milestone.pk,
+            "This is replacement evidence that must not overwrite the original.",
+        )
+
+        self.assertEqual(result["status"], "already_completed")
+        milestone.refresh_from_db()
+        self.assertEqual(milestone.evidence, original)
+
+    def test_project_is_completed_only_after_every_milestone_has_evidence(self):
+        project = self._start()
+        milestones = list(project.milestones.all())
+        project.refresh_from_db()
+        self.assertEqual(project.status, "active")
+        self.assertIsNone(project.completed_at)
+
+        for milestone in milestones:
+            start_project_milestone_sync(self.user.telegram_id, project.pk, milestone.pk)
+            result = complete_project_milestone_sync(
+                self.user.telegram_id,
+                project.pk,
+                milestone.pk,
+                f"Completed {milestone.title.lower()} and verified the acceptance criteria.",
+            )
+
+        project.refresh_from_db()
+        self.assertEqual(project.status, "completed")
+        self.assertIsNotNone(project.completed_at)
+        self.assertTrue(result["project_completed"])
+        self.assertEqual(project.milestones.filter(status="completed").count(), len(milestones))
+
+    def test_completed_project_cannot_restart_a_milestone_and_can_be_restarted_as_a_new_copy(self):
+        project = self._start()
+        for milestone in project.milestones.all():
+            start_project_milestone_sync(self.user.telegram_id, project.pk, milestone.pk)
+            complete_project_milestone_sync(
+                self.user.telegram_id,
+                project.pk,
+                milestone.pk,
+                f"Completed {milestone.title.lower()} and checked all acceptance criteria.",
+            )
+
+        with self.assertRaises(ProjectTransitionError):
+            start_project_milestone_sync(
+                self.user.telegram_id,
+                project.pk,
+                project.milestones.first().pk,
+            )
+
+        restarted = self._start()
+        self.assertNotEqual(project.pk, restarted.pk)
+        self.assertEqual(restarted.status, "active")
+        self.assertEqual(restarted.milestones.filter(status="pending").count(), restarted.milestones.count())
+
+
+if __name__ == "__main__":
+    unittest.main()
