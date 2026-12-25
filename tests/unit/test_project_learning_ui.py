@@ -1,0 +1,99 @@
+import unittest
+from types import SimpleNamespace
+
+from tests import support
+from bot.project_templates import get_template
+from bot.ui.keyboards import (
+    project_catalog_keyboard,
+    project_milestone_keyboard,
+    project_overview_keyboard,
+    project_template_keyboard,
+)
+from bot.ui.messages import (
+    MAX_MESSAGE_LENGTH,
+    format_project_catalog,
+    format_project_milestone,
+    format_project_overview,
+    format_project_template,
+)
+
+
+class ProjectLearningUITests(unittest.TestCase):
+    def test_project_catalog_and_template_keyboards_are_actionable(self):
+        template = get_template("backend_task_api")
+        catalog = project_catalog_keyboard((template,), ())
+        callbacks = [button.callback_data for row in catalog.inline_keyboard for button in row]
+        self.assertIn("pbl:template:backend_task_api", callbacks)
+
+        detail = project_template_keyboard(template.key)
+        callbacks = [button.callback_data for row in detail.inline_keyboard for button in row]
+        self.assertEqual(callbacks, ["pbl:start:backend_task_api", "pbl:catalog"])
+
+    def test_project_overview_and_milestone_keyboards_follow_state(self):
+        pending = SimpleNamespace(pk=11, title="Plan", status="pending")
+        active = SimpleNamespace(pk=12, title="Build", status="in_progress")
+        project = SimpleNamespace(
+            pk=7,
+            milestones=SimpleNamespace(all=lambda: [pending, active]),
+        )
+        overview = project_overview_keyboard(project)
+        callbacks = [button.callback_data for row in overview.inline_keyboard for button in row]
+        self.assertEqual(
+            callbacks,
+            ["pbl:milestone:7:11", "pbl:milestone:7:12", "pbl:catalog"],
+        )
+
+        pending_markup = project_milestone_keyboard(7, pending)
+        active_markup = project_milestone_keyboard(7, active)
+        self.assertEqual(
+            pending_markup.inline_keyboard[0][0].callback_data,
+            "pbl:start_milestone:7:11",
+        )
+        self.assertEqual(
+            active_markup.inline_keyboard[0][0].callback_data,
+            "pbl:submit_milestone:7:12",
+        )
+
+    def test_project_catalog_template_and_progress_messages_escape_dynamic_values(self):
+        template = get_template("backend_task_api")
+        project = SimpleNamespace(
+            pk=7,
+            title="<Project & API>",
+            description="<unsafe description>",
+            language="Python",
+            status="active",
+            completed_at=None,
+            milestones=SimpleNamespace(all=lambda: []),
+        )
+        catalog = format_project_catalog((template,), ())
+        template_text = format_project_template(template)
+        overview = format_project_overview(project)
+        self.assertIn("ثبت تکمیل", catalog)
+        self.assertIn("Task Management REST API", template_text)
+        self.assertIn("&lt;Project &amp; API&gt;", overview)
+        self.assertNotIn("<Project", overview)
+        self.assertLess(len(catalog), MAX_MESSAGE_LENGTH)
+        self.assertLess(len(template_text), MAX_MESSAGE_LENGTH)
+        self.assertLess(len(overview), MAX_MESSAGE_LENGTH)
+
+    def test_milestone_message_escapes_evidence_and_includes_acceptance_criteria(self):
+        project = SimpleNamespace(title="<Private Project>")
+        milestone = SimpleNamespace(
+            title="<Milestone>",
+            description="<script>alert(1)</script>",
+            deliverable="A <safe> deliverable",
+            acceptance_criteria=["<criterion>"],
+            status="completed",
+            evidence="<private evidence & link>",
+        )
+        rendered = format_project_milestone(project, milestone)
+        self.assertIn("&lt;Private Project&gt;", rendered)
+        self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", rendered)
+        self.assertIn("&lt;criterion&gt;", rendered)
+        self.assertIn("&lt;private evidence &amp; link&gt;", rendered)
+        self.assertNotIn("<script>", rendered)
+        self.assertLess(len(rendered), MAX_MESSAGE_LENGTH)
+
+
+if __name__ == "__main__":
+    unittest.main()
