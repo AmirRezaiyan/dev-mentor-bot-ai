@@ -3,10 +3,9 @@ from dataclasses import replace
 
 from tests import support
 from bot.roadmap_templates import SKILLS
-from bot.roadmap_templates import SKILLS\nfrom bot.project_templates import (
+from bot.roadmap_templates import SKILLS
+from bot.project_templates import (
     TEMPLATES,
-    ProjectMilestoneTemplate,
-    ProjectTemplate,
     ProjectTemplateValidationError,
     get_template,
     get_templates_for_language,

@@ -2,7 +2,7 @@ import unittest
 from types import SimpleNamespace
 
 from tests import support
-from bot.project_templates import get_template
+from bot.project_templates import TEMPLATES, get_template
 from bot.ui.keyboards import (
     project_catalog_keyboard,
     project_history_keyboard,
@@ -30,7 +30,7 @@ class ProjectLearningUITests(unittest.TestCase):
         detail = project_template_keyboard(template.key)
         callbacks = [button.callback_data for row in detail.inline_keyboard for button in row]
         self.assertEqual(callbacks, ["pbl:start:backend_task_api", "pbl:catalog"])
-        for template in __import__("bot.project_templates", fromlist=["TEMPLATES"]).TEMPLATES.values():
+        for template in TEMPLATES.values():
             template_callbacks = [
                 button.callback_data
                 for row in project_template_keyboard(template.key).inline_keyboard
@@ -145,8 +145,6 @@ class ProjectLearningUITests(unittest.TestCase):
 
     def test_maximum_sized_project_template_and_milestone_messages_fit_telegram(self):
         from dataclasses import replace
-        from bot.project_templates import ProjectTemplate
-
         template = get_template("backend_task_api")
         large_milestone = replace(
             template.milestones[0],
