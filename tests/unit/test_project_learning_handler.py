@@ -80,6 +80,29 @@ class ProjectLearningHandlerTests(unittest.IsolatedAsyncioTestCase):
             goal="Learn Python",
         )
 
+    async def _first_milestone(self, project):
+        return await sync_to_async(
+            lambda: ProjectMilestone.objects.filter(project_id=project.pk).first()
+        )()
+
+    async def _all_milestones(self, project):
+        return await sync_to_async(
+            lambda: list(ProjectMilestone.objects.filter(project_id=project.pk))
+        )()
+
+    async def _project_count(self, *, status=None):
+        def count():
+            queryset = UserProject.objects.filter(user_id=self.user.pk)
+            if status is not None:
+                queryset = queryset.filter(status=status)
+            return queryset.count()
+        return await sync_to_async(count)()
+
+    async def _project_exists(self):
+        return await sync_to_async(
+            lambda: UserProject.objects.filter(user_id=self.user.pk).exists()
+        )()
+
     async def _create_project(self):
         return await sync_to_async(project_handler.start_project_sync)(
             self.user.telegram_id,
@@ -106,7 +129,7 @@ class ProjectLearningHandlerTests(unittest.IsolatedAsyncioTestCase):
 
         await project_handler.project_start_callback(query, FakeState())
 
-        self.assertEqual(UserProject.objects.filter(user=self.user, status="active").count(), 1)
+        self.assertEqual(await self._project_count(status="active"), 1)
         self.assertIn("Task Management REST API", message.edits[-1][0])
 
     async def test_other_user_cannot_open_an_existing_project(self):
@@ -121,7 +144,7 @@ class ProjectLearningHandlerTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_other_user_cannot_open_a_milestone_detail(self):
         project = await self._create_project()
-        milestone = project.milestones.first()
+        milestone = await self._first_milestone(project)
         message = FakeMessage(self.other_user.telegram_id)
         query = FakeCallback(
             f"pbl:milestone:{project.pk}:{milestone.pk}",
@@ -136,7 +159,7 @@ class ProjectLearningHandlerTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_stale_milestone_callback_cannot_skip_previous_steps(self):
         project = await self._create_project()
-        milestones = list(project.milestones.all())
+        milestones = await self._all_milestones(project)
         message = FakeMessage(self.user.telegram_id)
         query = FakeCallback(
             f"pbl:start_milestone:{project.pk}:{milestones[1].pk}",
@@ -157,7 +180,7 @@ class ProjectLearningHandlerTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_user_can_start_the_current_milestone_from_telegram_callback(self):
         project = await self._create_project()
-        milestone = project.milestones.first()
+        milestone = await self._first_milestone(project)
         message = FakeMessage(self.user.telegram_id)
         query = FakeCallback(
             f"pbl:start_milestone:{project.pk}:{milestone.pk}",
@@ -174,7 +197,7 @@ class ProjectLearningHandlerTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_user_can_submit_evidence_and_unlock_next_milestone(self):
         project = await self._create_project()
-        milestone = project.milestones.first()
+        milestone = await self._first_milestone(project)
         await sync_to_async(project_handler.start_project_milestone_sync)(
             self.user.telegram_id,
             project.pk,
@@ -204,7 +227,7 @@ class ProjectLearningHandlerTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_invalid_evidence_keeps_the_submission_state_active(self):
         project = await self._create_project()
-        milestone = project.milestones.first()
+        milestone = await self._first_milestone(project)
         await sync_to_async(project_handler.start_project_milestone_sync)(
             self.user.telegram_id,
             project.pk,
@@ -222,7 +245,7 @@ class ProjectLearningHandlerTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_user_can_cancel_evidence_submission_without_completing_milestone(self):
         project = await self._create_project()
-        milestone = project.milestones.first()
+        milestone = await self._first_milestone(project)
         state = FakeState()
         await state.set_state(ProjectEvidenceSubmission.awaiting_evidence)
         await state.update_data(project_id=project.pk, milestone_id=milestone.pk)
@@ -254,7 +277,7 @@ class ProjectLearningHandlerTests(unittest.IsolatedAsyncioTestCase):
         await project_handler.project_start_callback(query, state)
 
         self.assertTrue(query.answers[-1][1].get("show_alert"))
-        self.assertFalse(UserProject.objects.filter(user=self.user).exists())
+        self.assertFalse(await self._project_exists())
 
 
 if __name__ == "__main__":
