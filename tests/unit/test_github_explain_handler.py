@@ -74,7 +74,7 @@ class GitHubExplainHandlerTests(unittest.IsolatedAsyncioTestCase):
         message = FakeMessage(text="/explain_github https://example.com/acme/widget")
         await github_explain.explain_github_command(message)
         self.service.assert_not_awaited()
-        self.assertIn("مخزن عمومی معتبر GitHub", message.answers[-1])
+        self.assertIn("این لینک معتبر نیست", message.answers[-1])
 
     async def test_command_without_link_prompts_user(self):
         message = FakeMessage(text="/explain_github")
@@ -131,7 +131,7 @@ class GitHubExplainHandlerTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(state.current, GitHubExplanation.awaiting_url.state)
         self.assertEqual(state.data["repo_url"], "https://github.com/acme/widget")
-        self.assertTrue(any("خطا" in answer for answer in message.answers))
+        self.assertTrue(any("تحلیل مخزن کامل نشد" in answer for answer in message.answers))
 
         retry_message = FakeMessage(user_id=8)
         callback = FakeCallback(user_id=8, message=retry_message)

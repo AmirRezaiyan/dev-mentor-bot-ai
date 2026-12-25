@@ -109,9 +109,15 @@ class UIComponentTests(unittest.TestCase):
     def test_onboarding_keyboards_offer_language_goal_and_experience_choices(self):
         languages = {button.text for row in onboarding_keyboard("language").keyboard for button in row}
         goals = {button.text for row in onboarding_keyboard("goal").keyboard for button in row}
+        experience_markup = experience_keyboard()
         experience = {
             button.callback_data
-            for row in experience_keyboard().inline_keyboard
+            for row in experience_markup.inline_keyboard
+            for button in row
+        }
+        experience_labels = {
+            button.text
+            for row in experience_markup.inline_keyboard
             for button in row
         }
         clarifications = {button.text for row in goal_clarification_keyboard().keyboard for button in row}
@@ -121,6 +127,8 @@ class UIComponentTests(unittest.TestCase):
         self.assertIn("➕ زبان دیگر", languages)
         self.assertIn("استخدام بک‌اند", goals)
         self.assertIn("هدف شخصی", goals)
+        self.assertTrue({"تازه‌کار", "متوسط", "پیشرفته"}.issubset(experience_labels))
+        self.assertFalse({"Junior", "Mid", "Senior"}.intersection(experience_labels))
         self.assertEqual(
             {"onboarding:experience:junior", "onboarding:experience:mid", "onboarding:experience:senior", "onboarding:back", "onboarding:cancel"},
             experience,

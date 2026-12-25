@@ -91,9 +91,9 @@ def experience_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [
-                InlineKeyboardButton(text="Junior", callback_data="onboarding:experience:junior"),
-                InlineKeyboardButton(text="Mid", callback_data="onboarding:experience:mid"),
-                InlineKeyboardButton(text="Senior", callback_data="onboarding:experience:senior"),
+                InlineKeyboardButton(text="تازه‌کار", callback_data="onboarding:experience:junior"),
+                InlineKeyboardButton(text="متوسط", callback_data="onboarding:experience:mid"),
+                InlineKeyboardButton(text="پیشرفته", callback_data="onboarding:experience:senior"),
             ],
             [
                 InlineKeyboardButton(text="بازگشت", callback_data="onboarding:back"),
