@@ -132,6 +132,43 @@ class ProjectLearningUITests(unittest.TestCase):
         self.assertLess(len(template_text), MAX_MESSAGE_LENGTH)
         self.assertLess(len(overview), MAX_MESSAGE_LENGTH)
 
+    def test_maximum_sized_project_template_and_milestone_messages_fit_telegram(self):
+        from dataclasses import replace
+        from bot.project_templates import ProjectTemplate
+
+        template = get_template("backend_task_api")
+        large_milestone = replace(
+            template.milestones[0],
+            title="M" * 160,
+            description="D" * 1200,
+            deliverable="X" * 500,
+            acceptance_criteria=tuple("C" * 300 for _ in range(6)),
+        )
+        large_template = replace(
+            template,
+            title="T" * 160,
+            description="D" * 2000,
+            milestones=tuple(
+                replace(large_milestone, key=f"stage_{index}")
+                for index in range(12)
+            ),
+        )
+        template_message = format_project_template(large_template)
+        self.assertLessEqual(len(template_message), MAX_MESSAGE_LENGTH)
+        self.assertIn("مرحلهٔ دیگر", template_message)
+
+        project = SimpleNamespace(title="P" * 160)
+        milestone = SimpleNamespace(
+            title="M" * 160,
+            description="D" * 1200,
+            deliverable="X" * 500,
+            acceptance_criteria=["C" * 300 for _ in range(6)],
+            status="completed",
+            evidence="E" * 1500,
+        )
+        milestone_message = format_project_milestone(project, milestone)
+        self.assertLessEqual(len(milestone_message), MAX_MESSAGE_LENGTH)
+
     def test_milestone_message_escapes_evidence_and_includes_acceptance_criteria(self):
         project = SimpleNamespace(title="<Private Project>")
         milestone = SimpleNamespace(

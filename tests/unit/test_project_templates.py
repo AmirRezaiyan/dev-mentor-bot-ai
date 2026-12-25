@@ -2,7 +2,7 @@ import unittest
 from dataclasses import replace
 
 from tests import support
-from bot.project_templates import (
+from bot.roadmap_templates import SKILLS\nfrom bot.project_templates import (
     TEMPLATES,
     ProjectMilestoneTemplate,
     ProjectTemplate,
@@ -22,7 +22,7 @@ class ProjectTemplateTests(unittest.TestCase):
             self.assertGreaterEqual(len(template.milestones), 2)
             self.assertEqual(len({item.key for item in template.milestones}), len(template.milestones))
             for milestone in template.milestones:
-                self.assertTrue(set(milestone.skill_keys).issubset(__import__("bot.roadmap_templates", fromlist=["SKILLS"]).SKILLS))
+                self.assertTrue(set(milestone.skill_keys).issubset(SKILLS))
 
     def test_template_lookup_and_language_filtering(self):
         self.assertEqual(get_template("backend_task_api").key, "backend_task_api")
@@ -55,6 +55,18 @@ class ProjectTemplateTests(unittest.TestCase):
         )
         with self.assertRaises(ProjectTemplateValidationError):
             validate_template(duplicated)
+
+    def test_template_keys_fit_telegram_callback_byte_limits(self):
+        template = get_template("backend_task_api")
+        with self.assertRaises(ProjectTemplateValidationError):
+            validate_template(replace(template, key="a" + "b" * 51))
+
+    def test_malformed_language_and_unhashable_levels_raise_validation_errors(self):
+        template = get_template("backend_task_api")
+        with self.assertRaises(ProjectTemplateValidationError):
+            validate_template(replace(template, language=[]))
+        with self.assertRaises(ProjectTemplateValidationError):
+            validate_template(replace(template, recommended_levels=([],)))
 
     def test_invalid_skill_reference_and_empty_acceptance_criteria_are_rejected(self):
         template = get_template("backend_task_api")

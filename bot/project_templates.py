@@ -13,6 +13,7 @@ from collections.abc import Mapping
 from bot.roadmap_templates import SKILLS
 
 _STABLE_KEY = re.compile(r"^[a-z][a-z0-9_]{1,79}$")
+_TEMPLATE_KEY = re.compile(r"^[a-z][a-z0-9_]{1,50}$")
 _ALLOWED_LEVELS = frozenset({"junior", "mid", "senior"})
 
 
@@ -300,7 +301,7 @@ class ProjectTemplateValidationError(ValueError):
 def validate_template(template: ProjectTemplate) -> None:
     if not isinstance(template, ProjectTemplate):
         raise ProjectTemplateValidationError("Invalid project template type.")
-    if not isinstance(template.key, str) or not _STABLE_KEY.fullmatch(template.key):
+    if not isinstance(template.key, str) or not _TEMPLATE_KEY.fullmatch(template.key):
         raise ProjectTemplateValidationError("Project template key is invalid.")
     if isinstance(template.version, bool) or not isinstance(template.version, int) or template.version < 1:
         raise ProjectTemplateValidationError("Project template version must be a positive integer.")
@@ -308,12 +309,12 @@ def validate_template(template: ProjectTemplate) -> None:
         raise ProjectTemplateValidationError("Project template title is invalid.")
     if not isinstance(template.description, str) or not template.description.strip() or len(template.description) > 2000:
         raise ProjectTemplateValidationError("Project template description is invalid.")
-    if template.language not in {"Python", "Any language"}:
+    if not isinstance(template.language, str) or template.language not in {"Python", "Any language"}:
         raise ProjectTemplateValidationError("Project template language is not supported.")
     if (
         not isinstance(template.recommended_levels, tuple)
         or not template.recommended_levels
-        or any(level not in _ALLOWED_LEVELS for level in template.recommended_levels)
+        or any(not isinstance(level, str) or level not in _ALLOWED_LEVELS for level in template.recommended_levels)
         or len(set(template.recommended_levels)) != len(template.recommended_levels)
     ):
         raise ProjectTemplateValidationError("Project template experience levels are invalid.")

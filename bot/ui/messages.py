@@ -454,19 +454,26 @@ def format_project_catalog(templates, active_projects=()) -> str:
 def format_project_template(template) -> str:
     level_labels = {"junior": "Junior", "mid": "Mid", "senior": "Senior"}
     levels = "، ".join(level_labels.get(level, level) for level in template.recommended_levels)
-    milestones = "\n".join(
-        f"{index}. <b>{escape_html(item.title, 150)}</b>\n"
-        f"   خروجی: {escape_html(item.deliverable, 350)}"
-        for index, item in enumerate(template.milestones, start=1)
+    preview_milestones = template.milestones[:6]
+    milestones = "\\n".join(
+        f"{index}. <b>{escape_html(item.title, 120)}</b>\\n"
+        f"   خروجی: {escape_html(item.deliverable, 260)}"
+        for index, item in enumerate(preview_milestones, start=1)
     )
+    remaining = len(template.milestones) - len(preview_milestones)
+    if remaining:
+        milestones += (
+            f"\\n... و {_persian_digits(remaining)} مرحلهٔ دیگر را "
+            "پس از شروع پروژه می‌توانی ببینی."
+        )
     return (
-        f"<b>🧩 {escape_html(template.title, 160)}</b>\n\n"
-        f"{escape_html(template.description, 1000)}\n\n"
-        f"زبان: {escape_html(template.language, 60)}\n"
-        f"سطح پیشنهادی: {escape_html(levels, 80)}\n"
-        f"زمان تخمینی: {_persian_digits(template.estimated_hours)} ساعت\n"
-        f"تعداد مرحله‌ها: {_persian_digits(len(template.milestones))}\n\n"
-        f"<b>مرحله‌ها</b>\n{milestones}"
+        f"<b>🧩 {escape_html(template.title, 160)}</b>\\n\\n"
+        f"{escape_html(template.description, 750)}\\n\\n"
+        f"زبان: {escape_html(template.language, 60)}\\n"
+        f"سطح پیشنهادی: {escape_html(levels, 80)}\\n"
+        f"زمان تخمینی: {_persian_digits(template.estimated_hours)} ساعت\\n"
+        f"تعداد مرحله‌ها: {_persian_digits(len(template.milestones))}\\n\\n"
+        f"<b>مرحله‌ها</b>\\n{milestones}"
     )
 
 
@@ -530,16 +537,16 @@ def format_project_milestone(project, milestone) -> str:
     }
     criteria = milestone.acceptance_criteria if isinstance(milestone.acceptance_criteria, list) else []
     criteria_text = "\n".join(
-        f"• {escape_html(item, 260)}" for item in criteria[:6]
+        f"• {escape_html(item, 200)}" for item in criteria[:6]
     ) or "معیار مشخصی ثبت نشده است."
     evidence = ""
     if milestone.status == "completed" and milestone.evidence:
-        evidence = f"\n\n<b>مدرک ثبت‌شده</b>\n{escape_html(milestone.evidence, 700)}"
+        evidence = f"\n\n<b>مدرک ثبت‌شده</b>\n{escape_html(milestone.evidence, 500)}"
     return (
         f"<b>{escape_html(project.title, 150)}</b>\n"
         f"<b>مرحله: {escape_html(milestone.title, 160)}</b>\n\n"
-        f"{escape_html(milestone.description, 850)}\n\n"
-        f"<b>خروجی مورد انتظار</b>\n{escape_html(milestone.deliverable, 400)}\n\n"
+        f"{escape_html(milestone.description, 700)}\n\n"
+        f"<b>خروجی مورد انتظار</b>\n{escape_html(milestone.deliverable, 300)}\n\n"
         f"<b>معیارهای پذیرش</b>\n{criteria_text}\n\n"
         f"وضعیت: {status_labels.get(milestone.status, 'نامشخص')}"
         f"{evidence}"
