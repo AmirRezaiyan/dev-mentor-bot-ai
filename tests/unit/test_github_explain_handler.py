@@ -126,7 +126,8 @@ class GitHubExplainHandlerTests(unittest.IsolatedAsyncioTestCase):
         message = FakeMessage(user_id=8, text="Please review https://github.com/acme/widget")
         state = FakeState({})
 
-        await github_explain.catch_github_url(message, state)
+        with patch.object(github_explain, "_allow_explain_request", return_value=True):
+            await github_explain.catch_github_url(message, state)
 
         self.assertEqual(state.current, GitHubExplanation.awaiting_url.state)
         self.assertEqual(state.data["repo_url"], "https://github.com/acme/widget")

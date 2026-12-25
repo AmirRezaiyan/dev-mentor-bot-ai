@@ -145,8 +145,15 @@ async def explain_github_command(message: Message, state: FSMContext | None = No
         if state:
             await state.clear()
             await state.set_state(GitHubExplanation.awaiting_url)
+        has_url = bool(re.search(r"https?://", message.text or "", re.IGNORECASE))
+        prompt = (
+            "این لینک معتبر نیست یا به مخزن عمومی GitHub اشاره نمی‌کند. "
+            "لینک را به شکل https://github.com/owner/repository بفرست."
+            if has_url
+            else "لینک مخزن عمومی GitHub را بفرست. نمونه: https://github.com/owner/repository"
+        )
         await message.answer(
-            "لینک مخزن عمومی GitHub را بفرست. نمونه: https://github.com/owner/repository\nبرای انصراف، «لغو عملیات» را بزن.",
+            prompt + "\nبرای انصراف، «لغو عملیات» را بزن.",
             reply_markup=cancel_keyboard("لینک مخزن را بفرست"),
         )
         return

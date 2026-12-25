@@ -174,7 +174,7 @@ class SkillAssessmentHandlerTests(unittest.IsolatedAsyncioTestCase):
             session_key=UUID(hex=session["session_key"])
         )
         self.assertEqual(run.status, "cancelled")
-        self.assertIn("سنجش مهارت لغو شد", message.answers[0][0])
+        self.assertIn("سنجش مهارت متوقف شد", message.answers[0][0])
 
 
 if __name__ == "__main__":

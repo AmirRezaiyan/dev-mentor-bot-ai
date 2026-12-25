@@ -116,7 +116,7 @@ class SubmissionHandlerTests(unittest.IsolatedAsyncioTestCase):
         database_mocks[-2].assert_not_called()
         self.assertTrue(self.state.cleared)
         self.assertIn("امتیاز راه‌حل", message.answers[-1])
-        self.assertIn("اکنون: 2", message.answers[-1])
+        self.assertIn("روزهای پیاپی تمرین: ۲", message.answers[-1])
 
     async def test_already_completed_submission_skips_expensive_ai(self):
         message = FakeMessage(text="print('solution')")
@@ -366,7 +366,7 @@ class SubmissionHandlerTests(unittest.IsolatedAsyncioTestCase):
         verifier_mock.assert_not_awaited()
         database_mocks[-1].assert_not_called()
         self.assertTrue(self.state.cleared)
-        self.assertTrue(any("هیچ تلاشی ثبت نشده" in answer for answer in message.answers))
+        self.assertTrue(any("آماده‌سازی ارسال کامل نشد" in answer for answer in message.answers))
 
     async def test_file_download_failure_is_reported_without_verification(self):
         document = Document(file_id="file-id", file_unique_id="unique-id", file_name="solution.py", file_size=20)
