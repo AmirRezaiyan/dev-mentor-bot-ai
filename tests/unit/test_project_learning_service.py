@@ -8,6 +8,7 @@ from django.utils import timezone
 from tests import support
 from bot.models import BotUser, ProjectMilestone, UserProject
 from bot.project_templates import get_template
+from bot.project_templates import get_template
 from bot.services.project_learning_service import (
     ProjectNotFoundError,
     ProjectTransitionError,
