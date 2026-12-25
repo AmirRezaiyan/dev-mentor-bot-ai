@@ -3,6 +3,7 @@ import uuid
 from types import SimpleNamespace
 
 from asgiref.sync import sync_to_async
+from django.utils import timezone
 from tests import support
 from bot.handlers import project_learning as project_handler
 from bot.models import BotUser, ProjectMilestone, UserProject
@@ -131,6 +132,47 @@ class ProjectLearningHandlerTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(await self._project_count(status="active"), 1)
         self.assertIn("Task Management REST API", message.edits[-1][0])
+
+    async def test_project_history_paginates_beyond_first_five_entries(self):
+        def create_history():
+            now = timezone.now()
+            for index in range(6):
+                UserProject.objects.create(
+                    user_id=self.user.pk,
+                    template_key=f"handler_history_{index}",
+                    template_version=1,
+                    title=f"History {index + 1}",
+                    description="Completed history entry.",
+                    language="Python",
+                    status="completed",
+                    project_snapshot={},
+                    completed_at=now,
+                )
+        await sync_to_async(create_history)()
+
+        message = FakeMessage(self.user.telegram_id)
+        await project_handler.my_projects_handler(message)
+
+        self.assertIn("پروژه‌های من", message.answers[-1][0])
+        callbacks = [
+            button.callback_data
+            for row in message.reply_markup.inline_keyboard
+            for button in row
+        ]
+        self.assertIn("pbl:history:5", callbacks)
+
+        query = FakeCallback("pbl:history:5", message, self.user.telegram_id)
+        await project_handler.project_history_page_callback(query)
+
+        self.assertFalse(query.answers[-1][1].get("show_alert", False))
+        self.assertIn("History 1", message.edits[-1][0])
+        callbacks = [
+            button.callback_data
+            for row in message.reply_markup.inline_keyboard
+            for button in row
+        ]
+        self.assertIn("pbl:history:0", callbacks)
+        self.assertNotIn("pbl:history:10", callbacks)
 
     async def test_other_user_cannot_open_an_existing_project(self):
         project = await self._create_project()

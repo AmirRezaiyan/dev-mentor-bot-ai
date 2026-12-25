@@ -1,6 +1,7 @@
 import unittest
 import uuid
 
+from django.utils import timezone
 from tests import support
 from bot.models import BotUser, ProjectMilestone, UserProject
 from bot.services.project_learning_service import (
@@ -10,6 +11,7 @@ from bot.services.project_learning_service import (
     get_available_project_templates_sync,
     get_project_sync,
     get_user_projects_sync,
+    get_user_projects_page_sync,
     start_project_milestone_sync,
     start_project_sync,
 )
@@ -51,6 +53,45 @@ class ProjectLearningServiceTests(unittest.TestCase):
         self.assertEqual(get_project_sync(self.user.telegram_id, project.pk).pk, project.pk)
         self.assertIsNone(get_project_sync(self.other_user.telegram_id, project.pk))
         self.assertEqual(get_user_projects_sync(self.other_user.telegram_id), [])
+
+    def test_project_history_pagination_is_stable_and_clamps_out_of_range_offsets(self):
+        for index in range(7):
+            UserProject.objects.create(
+                user=self.user,
+                template_key=f"history_project_{index}",
+                template_version=1,
+                title=f"History project {index}",
+                description="Completed history entry.",
+                language="Python",
+                status="completed",
+                project_snapshot={},
+                completed_at=timezone.now(),
+            )
+
+        first = get_user_projects_page_sync(self.user.telegram_id)
+        second = get_user_projects_page_sync(self.user.telegram_id, offset=5)
+        clamped = get_user_projects_page_sync(self.user.telegram_id, offset=500)
+
+        self.assertEqual(first["total"], 7)
+        self.assertEqual(len(first["projects"]), 5)
+        self.assertEqual(first["offset"], 0)
+        self.assertEqual(len(second["projects"]), 2)
+        self.assertEqual(second["offset"], 5)
+        self.assertEqual(clamped["offset"], 5)
+        self.assertEqual(
+            [item.pk for item in clamped["projects"]],
+            [item.pk for item in second["projects"]],
+        )
+
+    def test_project_history_pagination_rejects_invalid_offsets_and_page_sizes(self):
+        with self.assertRaises(ValueError):
+            get_user_projects_page_sync(self.user.telegram_id, offset=True)
+        with self.assertRaises(ValueError):
+            get_user_projects_page_sync(self.user.telegram_id, offset=-1)
+        with self.assertRaises(ValueError):
+            get_user_projects_page_sync(self.user.telegram_id, page_size=True)
+        with self.assertRaises(ValueError):
+            get_user_projects_page_sync(self.user.telegram_id, page_size=0)
 
     def test_missing_user_and_invalid_project_identifiers_are_handled(self):
         self.assertIsNone(start_project_sync(-1, "backend_task_api"))

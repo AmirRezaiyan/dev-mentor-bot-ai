@@ -229,3 +229,41 @@ def complete_project_milestone_sync(
         "milestone": milestone,
         "project_completed": project.status == "completed",
     }
+
+
+
+def get_user_projects_page_sync(
+    telegram_id: int,
+    *,
+    offset: int = 0,
+    page_size: int = 5,
+) -> dict:
+    """Return one stable page of a user's project history."""
+    if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
+        raise ValueError("Project history offset must be a non-negative integer.")
+    if (
+        isinstance(page_size, bool)
+        or not isinstance(page_size, int)
+        or not 1 <= page_size <= 20
+    ):
+        raise ValueError("Project history page size must be between 1 and 20.")
+
+    queryset = UserProject.objects.filter(
+        user__telegram_id=telegram_id,
+    ).order_by("-created_at", "-id")
+    total = queryset.count()
+    if total:
+        last_page_offset = ((total - 1) // page_size) * page_size
+        offset = min(offset, last_page_offset)
+    else:
+        offset = 0
+
+    projects = list(
+        queryset.prefetch_related("milestones")[offset:offset + page_size]
+    )
+    return {
+        "projects": projects,
+        "total": total,
+        "offset": offset,
+        "page_size": page_size,
+    }

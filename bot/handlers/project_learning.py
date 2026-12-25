@@ -13,6 +13,7 @@ from bot.services.project_learning_service import (
     get_available_project_templates_sync,
     get_project_sync,
     get_user_projects_sync,
+    get_user_projects_page_sync,
     start_project_milestone_sync,
     start_project_sync,
 )
@@ -24,6 +25,7 @@ from bot.ui.keyboards import (
     cancel_keyboard,
     main_menu_keyboard,
     project_catalog_keyboard,
+    project_history_keyboard,
     project_milestone_keyboard,
     project_overview_keyboard,
     project_template_keyboard,
@@ -108,14 +110,24 @@ async def my_projects_handler(message: Message):
         await message.answer("شناسهٔ کاربری در دسترس نیست.")
         return
     try:
-        projects = await sync_to_async(get_user_projects_sync)(telegram_id)
-        if not projects:
+        page = await sync_to_async(get_user_projects_page_sync)(telegram_id)
+        if not page["total"]:
             await _show_catalog(message, telegram_id)
             return
         await message.answer(
-            format_user_projects(projects),
+            format_user_projects(
+                page["projects"],
+                offset=page["offset"],
+                total_count=page["total"],
+                page_size=page["page_size"],
+            ),
             parse_mode="HTML",
-            reply_markup=project_catalog_keyboard((), projects),
+            reply_markup=project_history_keyboard(
+                page["projects"],
+                offset=page["offset"],
+                total_count=page["total"],
+                page_size=page["page_size"],
+            ),
         )
     except Exception:
         logger.exception("Could not load learner projects for telegram_id=%s", telegram_id)
@@ -123,6 +135,50 @@ async def my_projects_handler(message: Message):
             "فعلاً نتوانستم پروژه‌هایت را بارگذاری کنم. کمی بعد دوباره تلاش کن.",
             reply_markup=main_menu_keyboard(),
         )
+
+
+@router.callback_query(F.data.startswith("pbl:history:"))
+async def project_history_page_callback(query: CallbackQuery):
+    if query.message is None:
+        await query.answer("این پیام دیگر در دسترس نیست.", show_alert=True)
+        return
+    try:
+        offset = int((query.data or "").removeprefix("pbl:history:"))
+    except (TypeError, ValueError):
+        await query.answer("شمارهٔ صفحه معتبر نیست.", show_alert=True)
+        return
+    if offset < 0:
+        await query.answer("شمارهٔ صفحه معتبر نیست.", show_alert=True)
+        return
+    try:
+        page = await sync_to_async(get_user_projects_page_sync)(
+            query.from_user.id,
+            offset=offset,
+        )
+    except Exception:
+        logger.exception("Could not load project history page for telegram_id=%s", query.from_user.id)
+        await query.answer("بارگذاری تاریخچه انجام نشد؛ دوباره تلاش کن.", show_alert=True)
+        return
+    if not page["total"]:
+        await query.answer("هنوز پروژه‌ای ثبت نکرده‌ای.")
+        await _show_catalog(query.message, query.from_user.id, edit=True)
+        return
+    await query.answer()
+    await query.message.edit_text(
+        format_user_projects(
+            page["projects"],
+            offset=page["offset"],
+            total_count=page["total"],
+            page_size=page["page_size"],
+        ),
+        parse_mode="HTML",
+        reply_markup=project_history_keyboard(
+            page["projects"],
+            offset=page["offset"],
+            total_count=page["total"],
+            page_size=page["page_size"],
+        ),
+    )
 
 
 @router.callback_query(F.data == "pbl:catalog")

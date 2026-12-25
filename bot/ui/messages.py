@@ -470,21 +470,35 @@ def format_project_template(template) -> str:
     )
 
 
-def format_user_projects(projects) -> str:
+def format_user_projects(
+    projects,
+    *,
+    offset: int = 0,
+    total_count: int | None = None,
+    page_size: int = 5,
+) -> str:
+    projects = list(projects)
+    if not projects:
+        return "<b>پروژه‌های من</b>\\n\\nهنوز پروژه‌ای شروع نکرده‌ای."
+
+    total_count = len(projects) if total_count is None else max(0, total_count)
+    page_count = max(1, math.ceil(total_count / page_size))
+    page_number = offset // page_size + 1
     rows = []
-    for project in projects[:10]:
+    for project in projects:
         milestones = list(project.milestones.all())
         completed = sum(item.status == "completed" for item in milestones)
         total = len(milestones)
         percentage = round(completed * 100 / total) if total else 0
         status = "تکمیل‌شده" if project.status == "completed" else "در حال انجام"
         rows.append(
-            f"<b>{escape_html(project.title, 160)}</b> — {status}\n"
+            f"<b>{escape_html(project.title, 160)}</b> — {status}\\n"
             f"پیشرفت: {_persian_digits(completed)} از {_persian_digits(total)} مرحله ({_persian_digits(percentage)}٪)"
         )
-    if not rows:
-        return "<b>پروژه‌های من</b>\n\nهنوز پروژه‌ای شروع نکرده‌ای."
-    return "<b>📂 پروژه‌های من</b>\n\n" + "\n\n".join(rows)
+    heading = "<b>📂 پروژه‌های من</b>"
+    if page_count > 1:
+        heading += f" — صفحهٔ {_persian_digits(page_number)} از {_persian_digits(page_count)}"
+    return heading + "\\n\\n" + "\\n\\n".join(rows)
 
 
 def format_project_overview(project) -> str:

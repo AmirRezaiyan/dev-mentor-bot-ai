@@ -5,6 +5,7 @@ from tests import support
 from bot.project_templates import get_template
 from bot.ui.keyboards import (
     project_catalog_keyboard,
+    project_history_keyboard,
     project_milestone_keyboard,
     project_overview_keyboard,
     project_template_keyboard,
@@ -13,6 +14,7 @@ from bot.ui.messages import (
     MAX_MESSAGE_LENGTH,
     format_project_catalog,
     format_project_milestone,
+    format_user_projects,
     format_project_overview,
     format_project_template,
 )
@@ -28,6 +30,37 @@ class ProjectLearningUITests(unittest.TestCase):
         detail = project_template_keyboard(template.key)
         callbacks = [button.callback_data for row in detail.inline_keyboard for button in row]
         self.assertEqual(callbacks, ["pbl:start:backend_task_api", "pbl:catalog"])
+
+    def test_project_history_keyboard_and_message_pagination_stay_in_sync(self):
+        projects = [
+            SimpleNamespace(
+                pk=index,
+                title=f"History {index}",
+                status="completed",
+                milestones=SimpleNamespace(all=lambda: []),
+            )
+            for index in range(5, 10)
+        ]
+        keyboard = project_history_keyboard(
+            projects,
+            offset=5,
+            total_count=10,
+            page_size=5,
+        )
+        callbacks = [button.callback_data for row in keyboard.inline_keyboard for button in row]
+        self.assertIn("pbl:project:5", callbacks)
+        self.assertIn("pbl:history:0", callbacks)
+        self.assertNotIn("pbl:history:10", callbacks)
+
+        rendered = format_user_projects(
+            projects,
+            offset=5,
+            total_count=10,
+            page_size=5,
+        )
+        self.assertIn("صفحهٔ ۲ از ۲", rendered)
+        self.assertIn("History 9", rendered)
+        self.assertLess(len(rendered), MAX_MESSAGE_LENGTH)
 
     def test_project_overview_and_milestone_keyboards_follow_state(self):
         pending = SimpleNamespace(pk=11, title="Plan", status="pending")

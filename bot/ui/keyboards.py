@@ -376,3 +376,42 @@ def project_milestone_keyboard(
         )
     ])
     return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+
+def project_history_keyboard(
+    projects,
+    *,
+    offset: int,
+    total_count: int,
+    page_size: int = 5,
+) -> InlineKeyboardMarkup:
+    rows = []
+    for project in projects:
+        marker = "✅" if project.status == "completed" else "▶"
+        rows.append([
+            InlineKeyboardButton(
+                text=f"{marker} {project.title}"[:60],
+                callback_data=f"pbl:project:{project.pk}",
+            )
+        ])
+
+    navigation = []
+    if offset > 0:
+        navigation.append(
+            InlineKeyboardButton(
+                text="‹ قبلی",
+                callback_data=f"pbl:history:{max(0, offset - page_size)}",
+            )
+        )
+    if offset + len(projects) < total_count:
+        navigation.append(
+            InlineKeyboardButton(
+                text="بعدی ›",
+                callback_data=f"pbl:history:{offset + page_size}",
+            )
+        )
+    if navigation:
+        rows.append(navigation)
+    rows.append([InlineKeyboardButton(text="‹ فهرست پروژه‌های جدید", callback_data="pbl:catalog")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
