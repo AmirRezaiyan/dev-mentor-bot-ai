@@ -444,3 +444,100 @@ class StandaloneCodeReview(models.Model):
         ]
         indexes = [models.Index(fields=("user", "-created_at"), name="bot_standalone_user_date")]
         ordering = ("-created_at", "-id")
+
+
+class UserProject(models.Model):
+    """A learner-owned snapshot of a curated project template."""
+
+    STATUS_CHOICES = (("active", "Active"), ("completed", "Completed"))
+
+    user = models.ForeignKey(BotUser, on_delete=models.CASCADE, related_name="projects")
+    template_key = models.CharField(max_length=80)
+    template_version = models.PositiveSmallIntegerField()
+    title = models.CharField(max_length=160)
+    description = models.TextField()
+    language = models.CharField(max_length=100)
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default="active")
+    project_snapshot = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ("-created_at", "-id")
+        indexes = [models.Index(fields=("user", "status"), name="bot_project_user_status")]
+        constraints = [
+            models.UniqueConstraint(
+                fields=("user", "template_key"),
+                condition=Q(status="active"),
+                name="unique_active_user_project_template",
+            ),
+            models.CheckConstraint(
+                condition=Q(status__in=("active", "completed")),
+                name="userproject_valid_status",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(status="completed", completed_at__isnull=False)
+                    | Q(status="active", completed_at__isnull=True)
+                ),
+                name="userproject_completion_timestamp_matches_status",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.title} ({self.status})"
+
+
+class ProjectMilestone(models.Model):
+    """An ordered, evidence-backed step in a learner-owned project."""
+
+    STATUS_CHOICES = (
+        ("pending", "Pending"),
+        ("in_progress", "In progress"),
+        ("completed", "Completed"),
+    )
+
+    project = models.ForeignKey(UserProject, on_delete=models.CASCADE, related_name="milestones")
+    milestone_key = models.CharField(max_length=80)
+    title = models.CharField(max_length=160)
+    description = models.TextField()
+    deliverable = models.CharField(max_length=500)
+    acceptance_criteria = models.JSONField(default=list, blank=True)
+    position = models.PositiveSmallIntegerField()
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default="pending")
+    evidence = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ("position", "id")
+        indexes = [
+            models.Index(fields=("project", "status", "position"), name="bot_milestone_project_status"),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=("project", "milestone_key"),
+                name="unique_project_milestone_key",
+            ),
+            models.UniqueConstraint(
+                fields=("project", "position"),
+                name="unique_project_milestone_position",
+            ),
+            models.CheckConstraint(
+                condition=Q(status__in=("pending", "in_progress", "completed")),
+                name="projectmilestone_valid_status",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(status="completed", completed_at__isnull=False, evidence__gt="")
+                    | Q(status__in=("pending", "in_progress"), completed_at__isnull=True)
+                ),
+                name="projectmilestone_completion_evidence_matches_status",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.title} ({self.status})"
+

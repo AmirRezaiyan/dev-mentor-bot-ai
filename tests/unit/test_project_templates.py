@@ -1,0 +1,68 @@
+import unittest
+from dataclasses import replace
+
+from tests import support
+from bot.project_templates import (
+    TEMPLATES,
+    ProjectMilestoneTemplate,
+    ProjectTemplate,
+    ProjectTemplateValidationError,
+    get_template,
+    get_templates_for_language,
+    validate_all_templates,
+    validate_template,
+)
+
+
+class ProjectTemplateTests(unittest.TestCase):
+    def test_all_curated_templates_pass_validation(self):
+        validate_all_templates()
+        self.assertGreaterEqual(len(TEMPLATES), 3)
+        for template in TEMPLATES.values():
+            self.assertGreaterEqual(len(template.milestones), 2)
+            self.assertEqual(len({item.key for item in template.milestones}), len(template.milestones))
+
+    def test_template_lookup_and_language_filtering(self):
+        self.assertEqual(get_template("backend_task_api").key, "backend_task_api")
+        self.assertEqual(
+            {item.key for item in get_templates_for_language("Python")},
+            set(TEMPLATES),
+        )
+        self.assertEqual(
+            {item.key for item in get_templates_for_language("JavaScript")},
+            {"backend_task_api"},
+        )
+        self.assertEqual(
+            {item.key for item in get_templates_for_language(None)},
+            {"backend_task_api"},
+        )
+        with self.assertRaises(KeyError):
+            get_template("not-a-project")
+
+    def test_invalid_key_version_levels_and_milestone_keys_are_rejected(self):
+        template = get_template("backend_task_api")
+        with self.assertRaises(ProjectTemplateValidationError):
+            validate_template(replace(template, key="Bad Key"))
+        with self.assertRaises(ProjectTemplateValidationError):
+            validate_template(replace(template, version=True))
+        with self.assertRaises(ProjectTemplateValidationError):
+            validate_template(replace(template, recommended_levels=("expert",)))
+        duplicated = replace(
+            template,
+            milestones=(template.milestones[0], replace(template.milestones[1], key=template.milestones[0].key), *template.milestones[2:]),
+        )
+        with self.assertRaises(ProjectTemplateValidationError):
+            validate_template(duplicated)
+
+    def test_invalid_skill_reference_and_empty_acceptance_criteria_are_rejected(self):
+        template = get_template("backend_task_api")
+        invalid_skill = replace(template.milestones[0], skill_keys=("unknown_skill",))
+        invalid_criteria = replace(template.milestones[0], acceptance_criteria=())
+        with self.assertRaises(ProjectTemplateValidationError):
+            validate_template(replace(template, milestones=(invalid_skill, *template.milestones[1:])))
+        with self.assertRaises(ProjectTemplateValidationError):
+            validate_template(replace(template, milestones=(invalid_criteria, *template.milestones[1:])))
+
+
+if __name__ == "__main__":
+    unittest.main()
