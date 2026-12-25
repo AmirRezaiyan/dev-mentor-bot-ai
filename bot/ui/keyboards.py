@@ -370,6 +370,13 @@ def project_milestone_keyboard(
                 callback_data=f"pbl:submit_milestone:{project_id}:{milestone.pk}",
             )
         ])
+    elif milestone.status == "completed":
+        rows.append([
+            InlineKeyboardButton(
+                text="✏️ ویرایش مدرک ثبت‌شده",
+                callback_data=f"pbl:edit_evidence:{project_id}:{milestone.pk}",
+            )
+        ])
     rows.append([
         InlineKeyboardButton(
             text="‹ بازگشت به پروژه",
@@ -377,6 +384,23 @@ def project_milestone_keyboard(
         )
     ])
     return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def project_evidence_type_keyboard(
+    project_id: int,
+    milestone_id: int,
+    *,
+    editing: bool = False,
+) -> InlineKeyboardMarkup:
+    prefix = "pbl:ed" if editing else "pbl:ev"
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text="🔗 لینک مخزن یا Commit", callback_data=f"{prefix}:{project_id}:{milestone_id}:r")],
+            [InlineKeyboardButton(text="🌐 لینک نسخهٔ نمایشی", callback_data=f"{prefix}:{project_id}:{milestone_id}:d")],
+            [InlineKeyboardButton(text="📝 توضیح، کد یا نتیجهٔ تست", callback_data=f"{prefix}:{project_id}:{milestone_id}:t")],
+            [InlineKeyboardButton(text="انصراف", callback_data="pbl:evidence_cancel")],
+        ]
+    )
 
 
 

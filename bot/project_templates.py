@@ -25,6 +25,7 @@ class ProjectMilestoneTemplate:
     deliverable: str
     acceptance_criteria: tuple[str, ...]
     skill_keys: tuple[str, ...] = ()
+    evidence_guidance: str = ""
 
 
 @dataclass(frozen=True)
@@ -42,7 +43,7 @@ class ProjectTemplate:
 TEMPLATES: dict[str, ProjectTemplate] = {
     "backend_task_api": ProjectTemplate(
         key="backend_task_api",
-        version=1,
+        version=2,
         title="Task Management REST API",
         description=(
             "Build a production-minded task management API in your primary language "
@@ -66,6 +67,7 @@ TEMPLATES: dict[str, ProjectTemplate] = {
                     "Specify the HTTP methods and status codes for each endpoint.",
                     "Document input validation and at least three error cases.",
                 ),
+                evidence_guidance="یک سند کوتاه یا لینک مخزن بفرست که منابع API، مسیرها، متدها، ساختار درخواست و پاسخ و خطاهای مهم را نشان بدهد.",
                 skill_keys=("programming_fundamentals", "http", "rest_api_design"),
             ),
             ProjectMilestoneTemplate(
@@ -81,6 +83,7 @@ TEMPLATES: dict[str, ProjectTemplate] = {
                     "Implement create, list, detail, update, and delete operations.",
                     "Validate required fields and handle missing records safely.",
                 ),
+                evidence_guidance="لینک مخزن یا Commit مربوط به مدل‌ها و عملیات CRUD را بفرست؛ در صورت نیاز، توضیح بده هر عملیات را چطور آزمایش کرده‌ای.",
                 skill_keys=("oop", "sql", "rest_api_design"),
             ),
             ProjectMilestoneTemplate(
@@ -96,6 +99,7 @@ TEMPLATES: dict[str, ProjectTemplate] = {
                     "Prevent one user from reading or changing another user's records.",
                     "Keep credentials and secret values out of source control.",
                 ),
+                evidence_guidance="لینک مخزن یا Commit بخش احراز هویت و سطح دسترسی را بفرست و توضیح بده چطور مطمئن شدی کاربر به داده‌های دیگران دسترسی ندارد.",
                 skill_keys=("authentication", "rest_api_design"),
             ),
             ProjectMilestoneTemplate(
@@ -111,6 +115,7 @@ TEMPLATES: dict[str, ProjectTemplate] = {
                     "Test invalid input, missing records, and unauthorized access.",
                     "Run the suite from a documented command with deterministic results.",
                 ),
+                evidence_guidance="لینک مخزن یا Commit تست‌ها را بفرست؛ می‌توانی دستور اجرای تست و خلاصهٔ خروجی موفق آن را هم در توضیح بنویسی.",
                 skill_keys=("testing",),
             ),
             ProjectMilestoneTemplate(
@@ -125,13 +130,14 @@ TEMPLATES: dict[str, ProjectTemplate] = {
                     "Provide example requests and expected responses.",
                     "Explain the main design decisions and known limitations.",
                 ),
+                evidence_guidance="لینک مخزن یا فایل README را بفرست تا راه‌اندازی، تنظیمات و نمونهٔ استفاده از پروژه مشخص باشد.",
                 skill_keys=("git", "docker"),
             ),
         ),
     ),
     "python_cli_task_manager": ProjectTemplate(
         key="python_cli_task_manager",
-        version=1,
+        version=2,
         title="Python CLI Task Manager",
         description=(
             "Build a command-line task manager that demonstrates clean Python "
@@ -154,6 +160,7 @@ TEMPLATES: dict[str, ProjectTemplate] = {
                     "Specify add, list, update, complete, and delete commands.",
                     "Decide how invalid commands and missing task IDs are handled.",
                 ),
+                evidence_guidance="یک سند طراحی یا لینک مخزن بفرست که ساختار Task، فیلدها و فرمان‌های موردنیاز را توضیح بدهد.",
                 skill_keys=("python_fundamentals", "oop"),
             ),
             ProjectMilestoneTemplate(
@@ -169,6 +176,7 @@ TEMPLATES: dict[str, ProjectTemplate] = {
                     "Reject empty titles and invalid task IDs with useful messages.",
                     "Keep the main command flow readable and split into focused functions.",
                 ),
+                evidence_guidance="لینک مخزن یا Commit پیاده‌سازی فرمان‌های CLI را بفرست؛ می‌توانی چند نمونه ورودی و خروجی را هم توضیح بدهی.",
                 skill_keys=("python_fundamentals", "oop"),
             ),
             ProjectMilestoneTemplate(
@@ -184,6 +192,7 @@ TEMPLATES: dict[str, ProjectTemplate] = {
                     "Create the storage file when it does not exist.",
                     "Handle malformed data and file errors predictably.",
                 ),
+                evidence_guidance="لینک مخزن یا Commit لایهٔ ذخیره‌سازی را بفرست؛ اگر تستی برای بارگذاری و ذخیره‌سازی داری، نتیجه‌اش را هم ذکر کن.",
                 skill_keys=("python_fundamentals", "testing"),
             ),
             ProjectMilestoneTemplate(
@@ -199,13 +208,14 @@ TEMPLATES: dict[str, ProjectTemplate] = {
                     "Use temporary storage in tests so tests do not alter real user data.",
                     "Document setup, commands, and example usage.",
                 ),
+                evidence_guidance="لینک مخزن یا Commit تست‌ها و README را بفرست؛ دستور اجرای تست و نتیجهٔ آن را هم بنویس.",
                 skill_keys=("testing", "git"),
             ),
         ),
     ),
     "django_rest_api": ProjectTemplate(
         key="django_rest_api",
-        version=1,
+        version=2,
         title="Django REST Inventory API",
         description=(
             "Build an inventory API with Django REST Framework, relational data, "
@@ -228,6 +238,7 @@ TEMPLATES: dict[str, ProjectTemplate] = {
                     "Add field validation and database constraints for essential invariants.",
                     "Create and apply migrations without resetting existing data.",
                 ),
+                evidence_guidance="لینک مخزن یا Migration مربوط به مدل‌ها را بفرست؛ توضیح بده روابط و محدودیت‌های اصلی چطور اعمال شده‌اند.",
                 skill_keys=("django", "sql", "postgresql"),
             ),
             ProjectMilestoneTemplate(
@@ -243,6 +254,7 @@ TEMPLATES: dict[str, ProjectTemplate] = {
                     "Return appropriate HTTP status codes and consistent error responses.",
                     "Support filtering or pagination for collection endpoints.",
                 ),
+                evidence_guidance="لینک مخزن یا Commit endpointها را بفرست؛ چند مسیر مهم و نمونهٔ پاسخ را هم معرفی کن.",
                 skill_keys=("django_rest_framework", "rest_api_design", "http"),
             ),
             ProjectMilestoneTemplate(
@@ -258,6 +270,7 @@ TEMPLATES: dict[str, ProjectTemplate] = {
                     "Enforce object-level access rules.",
                     "Validate stock changes so quantities cannot become invalid.",
                 ),
+                evidence_guidance="لینک مخزن یا Commit بخش احراز هویت و مجوزها را بفرست و توضیح بده دسترسی‌های غیرمجاز چطور مسدود می‌شوند.",
                 skill_keys=("authentication", "django"),
             ),
             ProjectMilestoneTemplate(
@@ -273,6 +286,7 @@ TEMPLATES: dict[str, ProjectTemplate] = {
                     "Test unauthenticated and unauthorized requests.",
                     "Test the important database and stock invariants.",
                 ),
+                evidence_guidance="لینک مخزن یا Commit تست‌های API را بفرست؛ دستور اجرا و نتیجهٔ تست‌های موفق/ناموفق را هم ذکر کن.",
                 skill_keys=("testing",),
             ),
             ProjectMilestoneTemplate(
@@ -287,6 +301,7 @@ TEMPLATES: dict[str, ProjectTemplate] = {
                     "Include representative request and response examples.",
                     "Explain migration and test commands.",
                 ),
+                evidence_guidance="لینک مخزن یا README را بفرست و مطمئن شو راه‌اندازی، متغیرهای محیطی و فرمان‌های تست در آن نوشته شده‌اند.",
                 skill_keys=("git", "docker"),
             ),
         ),
@@ -343,6 +358,8 @@ def validate_template(template: ProjectTemplate) -> None:
             or any(not isinstance(item, str) or not item.strip() or len(item) > 300 for item in milestone.acceptance_criteria)
         ):
             raise ProjectTemplateValidationError("Project milestone acceptance criteria are invalid.")
+        if not isinstance(milestone.evidence_guidance, str) or not milestone.evidence_guidance.strip() or len(milestone.evidence_guidance) > 500:
+            raise ProjectTemplateValidationError("Project milestone evidence guidance is invalid.")
         if (
             not isinstance(milestone.skill_keys, tuple)
             or any(not isinstance(key, str) or key not in SKILLS for key in milestone.skill_keys)

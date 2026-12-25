@@ -17,11 +17,14 @@ class ProjectTemplateTests(unittest.TestCase):
     def test_all_curated_templates_pass_validation(self):
         validate_all_templates()
         self.assertGreaterEqual(len(TEMPLATES), 3)
+        self.assertEqual({template.version for template in TEMPLATES.values()}, {2})
         for template in TEMPLATES.values():
             self.assertGreaterEqual(len(template.milestones), 2)
             self.assertEqual(len({item.key for item in template.milestones}), len(template.milestones))
             for milestone in template.milestones:
                 self.assertTrue(set(milestone.skill_keys).issubset(SKILLS))
+                self.assertTrue(milestone.evidence_guidance.strip())
+                self.assertLessEqual(len(milestone.evidence_guidance), 500)
 
     def test_language_neutral_project_does_not_claim_framework_specific_skills(self):
         template = get_template("backend_task_api")

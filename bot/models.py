@@ -504,6 +504,11 @@ class ProjectMilestone(models.Model):
         ("in_progress", "In progress"),
         ("completed", "Completed"),
     )
+    EVIDENCE_TYPE_CHOICES = (
+        ("text", "Explanation, code, or test result"),
+        ("repository", "Repository or commit link"),
+        ("demo", "Live demo link"),
+    )
 
     project = models.ForeignKey(UserProject, on_delete=models.CASCADE, related_name="milestones")
     milestone_key = models.CharField(max_length=80)
@@ -514,6 +519,8 @@ class ProjectMilestone(models.Model):
     position = models.PositiveSmallIntegerField()
     status = models.CharField(max_length=12, choices=STATUS_CHOICES, default="pending")
     evidence = models.TextField(blank=True)
+    evidence_type = models.CharField(max_length=12, choices=EVIDENCE_TYPE_CHOICES, blank=True, default="")
+    evidence_guidance = models.TextField(blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     completed_at = models.DateTimeField(null=True, blank=True)
@@ -540,6 +547,13 @@ class ProjectMilestone(models.Model):
             models.CheckConstraint(
                 condition=Q(status__in=("pending", "in_progress", "completed")),
                 name="projectmilestone_valid_status",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(status="completed", evidence_type__in=("text", "repository", "demo"))
+                    | Q(status__in=("pending", "in_progress"), evidence_type="")
+                ),
+                name="projectmilestone_evidence_type_matches_status",
             ),
             models.CheckConstraint(
                 condition=(

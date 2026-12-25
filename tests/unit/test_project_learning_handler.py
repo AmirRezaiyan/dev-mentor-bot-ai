@@ -254,6 +254,13 @@ class ProjectLearningHandlerTests(unittest.IsolatedAsyncioTestCase):
         )
 
         await project_handler.request_project_milestone_evidence_callback(query, state)
+        self.assertIsNone(state.value)
+        selection = FakeCallback(
+            f"pbl:ev:{project.pk}:{milestone.pk}:t",
+            message,
+            self.user.telegram_id,
+        )
+        await project_handler.select_project_evidence_type_callback(selection, state)
         self.assertEqual(state.value, ProjectEvidenceSubmission.awaiting_evidence.state)
 
         evidence_message = FakeMessage(
@@ -265,7 +272,52 @@ class ProjectLearningHandlerTests(unittest.IsolatedAsyncioTestCase):
         await sync_to_async(milestone.refresh_from_db)()
         self.assertEqual(milestone.status, "completed")
         self.assertIsNone(state.value)
-        self.assertIn("مرحلهٔ بعدی باز است", evidence_message.answers[-1][0])
+        self.assertIn("مرحلهٔ بعدی حالا در دسترس است", evidence_message.answers[-1][0])
+
+    async def test_user_can_replace_evidence_for_a_completed_milestone(self):
+        project = await self._create_project()
+        milestone = await self._first_milestone(project)
+        await sync_to_async(project_handler.start_project_milestone_sync)(
+            self.user.telegram_id,
+            project.pk,
+            milestone.pk,
+        )
+        await sync_to_async(project_handler.complete_project_milestone_sync)(
+            self.user.telegram_id,
+            project.pk,
+            milestone.pk,
+            "Defined the task resources, endpoint methods, validation rules, and error responses.",
+            "text",
+        )
+        await sync_to_async(milestone.refresh_from_db)()
+        completed_at = milestone.completed_at
+
+        state = FakeState()
+        message = FakeMessage(self.user.telegram_id)
+        edit_query = FakeCallback(
+            f"pbl:edit_evidence:{project.pk}:{milestone.pk}",
+            message,
+            self.user.telegram_id,
+        )
+        await project_handler.request_project_evidence_edit_callback(edit_query)
+        selection = FakeCallback(
+            f"pbl:ed:{project.pk}:{milestone.pk}:r",
+            message,
+            self.user.telegram_id,
+        )
+        await project_handler.select_project_evidence_type_callback(selection, state)
+        evidence_message = FakeMessage(
+            self.user.telegram_id,
+            text="https://github.com/acme/task-api",
+        )
+        await project_handler.submit_project_milestone_evidence(evidence_message, state)
+
+        await sync_to_async(milestone.refresh_from_db)()
+        self.assertEqual(milestone.evidence_type, "repository")
+        self.assertEqual(milestone.evidence, "https://github.com/acme/task-api")
+        self.assertEqual(milestone.status, "completed")
+        self.assertEqual(milestone.completed_at, completed_at)
+        self.assertIn("مدرک این مرحله به‌روزرسانی شد", evidence_message.answers[-1][0])
 
     async def test_invalid_evidence_keeps_the_submission_state_active(self):
         project = await self._create_project()
@@ -283,7 +335,7 @@ class ProjectLearningHandlerTests(unittest.IsolatedAsyncioTestCase):
         await project_handler.submit_project_milestone_evidence(message, state)
 
         self.assertEqual(state.value, ProjectEvidenceSubmission.awaiting_evidence.state)
-        self.assertIn("حداقل 20 نویسه", message.answers[-1][0])
+        self.assertIn("خیلی کوتاه", message.answers[-1][0])
 
     async def test_user_can_cancel_evidence_submission_without_completing_milestone(self):
         project = await self._create_project()

@@ -10,6 +10,7 @@ from bot.project_templates import get_template
 from bot.services.project_learning_service import (
     ProjectLearningError,
     complete_project_milestone_sync,
+    replace_project_milestone_evidence_sync,
     get_available_project_templates_sync,
     get_project_sync,
     get_user_projects_sync,
@@ -27,6 +28,7 @@ from bot.ui.keyboards import (
     project_catalog_keyboard,
     project_history_keyboard,
     project_milestone_keyboard,
+    project_evidence_type_keyboard,
     project_overview_keyboard,
     project_template_keyboard,
 )
@@ -34,6 +36,7 @@ from bot.ui.messages import (
     format_project_catalog,
     format_project_completion,
     format_project_milestone,
+    format_project_evidence_prompt,
     format_project_overview,
     format_project_template,
     format_user_projects,
@@ -338,13 +341,15 @@ async def start_project_milestone_callback(query: CallbackQuery, state: FSMConte
     )
 
 
-@router.callback_query(F.data.startswith("pbl:submit_milestone:"))
-async def request_project_milestone_evidence_callback(query: CallbackQuery, state: FSMContext):
+@router.callback_query(F.data == "pbl:evidence_cancel")
+async def cancel_project_evidence_selection(query: CallbackQuery):
+    await query.answer("مدرکی ثبت نشد؛ وضعیت مرحله تغییری نکرد.")
+
+
+@router.callback_query(StateFilter(None), F.data.startswith("pbl:edit_evidence:"))
+async def request_project_evidence_edit_callback(query: CallbackQuery):
     if query.message is None:
         await query.answer("این پیام دیگر در دسترس نیست.", show_alert=True)
-        return
-    if await state.get_state() is not None:
-        await query.answer("ابتدا عملیات فعلی را تمام کن یا /cancel را بزن.", show_alert=True)
         return
     try:
         _, _, project_id, milestone_id = (query.data or "").split(":")
@@ -353,26 +358,90 @@ async def request_project_milestone_evidence_callback(query: CallbackQuery, stat
         await query.answer("شناسهٔ مرحله معتبر نیست.", show_alert=True)
         return
     project = await sync_to_async(get_project_sync)(query.from_user.id, project_id)
-    if project is None or project.status != "active":
-        await query.answer("این پروژه فعال نیست یا به حساب تو تعلق ندارد.", show_alert=True)
+    milestone = next((item for item in project.milestones.all() if item.pk == milestone_id), None) if project else None
+    if milestone is None or milestone.status != "completed":
+        await query.answer("مدرک فقط برای مرحلهٔ تکمیل‌شده قابل ویرایش است.", show_alert=True)
         return
-    milestone = next((item for item in project.milestones.all() if item.pk == milestone_id), None)
-    if milestone is None or milestone.status != "in_progress":
-        await query.answer("این مرحله آمادهٔ ثبت مدرک نیست.", show_alert=True)
+    await query.answer()
+    await query.message.answer(
+        "<b>ویرایش مدرک مرحله</b>\n\nنوع مدرک جدید را انتخاب کن. پس از ارسال، مدرک قبلی جایگزین می‌شود و پیشرفت پروژه تغییر نمی‌کند.",
+        parse_mode="HTML",
+        reply_markup=project_evidence_type_keyboard(project_id, milestone_id, editing=True),
+    )
+
+
+@router.callback_query(StateFilter(None), F.data.startswith("pbl:submit_milestone:"))
+async def request_project_milestone_evidence_callback(query: CallbackQuery, state: FSMContext):
+    if query.message is None:
+        await query.answer("این پیام دیگر در دسترس نیست.", show_alert=True)
+        return
+    if await state.get_state() is not None:
+        await query.answer("اول کار فعلی را تمام کن یا با دکمهٔ لغو آن را متوقف کن.", show_alert=True)
+        return
+    try:
+        _, _, project_id, milestone_id = (query.data or "").split(":")
+        project_id, milestone_id = int(project_id), int(milestone_id)
+    except (TypeError, ValueError):
+        await query.answer("شناسهٔ مرحله معتبر نیست.", show_alert=True)
+        return
+    project = await sync_to_async(get_project_sync)(query.from_user.id, project_id)
+    milestone = next((item for item in project.milestones.all() if item.pk == milestone_id), None) if project else None
+    if project is None or project.status != "active" or milestone is None or milestone.status != "in_progress":
+        await query.answer("این مرحله در حال حاضر آمادهٔ ثبت خروجی نیست.", show_alert=True)
+        return
+
+    await query.answer()
+    await query.message.answer(
+        "<b>خروجی این مرحله را چطور می‌خواهی ثبت کنی؟</b>\n\n"
+        "راهنمای مدرک پیشنهادی را در صفحهٔ مرحله ببین و یکی از روش‌های زیر را انتخاب کن.",
+        parse_mode="HTML",
+        reply_markup=project_evidence_type_keyboard(project_id, milestone_id),
+    )
+
+
+@router.callback_query(StateFilter(None), F.data.startswith("pbl:ev:"))
+@router.callback_query(StateFilter(None), F.data.startswith("pbl:ed:"))
+async def select_project_evidence_type_callback(query: CallbackQuery, state: FSMContext):
+    if query.message is None:
+        await query.answer("این پیام دیگر در دسترس نیست.", show_alert=True)
+        return
+    parts = (query.data or "").split(":")
+    if len(parts) != 5:
+        await query.answer("اطلاعات ثبت مدرک معتبر نیست.", show_alert=True)
+        return
+    is_editing = parts[1] == "ed"
+    try:
+        project_id, milestone_id = int(parts[2]), int(parts[3])
+    except ValueError:
+        await query.answer("شناسهٔ مرحله معتبر نیست.", show_alert=True)
+        return
+    evidence_type = {"r": "repository", "d": "demo", "t": "text"}.get(parts[4])
+    if evidence_type not in {"text", "repository", "demo"}:
+        await query.answer("نوع مدرک انتخاب‌شده معتبر نیست.", show_alert=True)
+        return
+    project = await sync_to_async(get_project_sync)(query.from_user.id, project_id)
+    milestone = next((item for item in project.milestones.all() if item.pk == milestone_id), None) if project else None
+    expected_status = "completed" if is_editing else "in_progress"
+    if (
+        milestone is None
+        or milestone.status != expected_status
+        or (not is_editing and project.status != "active")
+    ):
+        await query.answer("این مرحله دیگر در وضعیت موردنیاز برای ثبت مدرک نیست.", show_alert=True)
         return
 
     await state.set_state(ProjectEvidenceSubmission.awaiting_evidence)
-    await state.update_data(project_id=project_id, milestone_id=milestone_id)
+    await state.update_data(
+        project_id=project_id,
+        milestone_id=milestone_id,
+        evidence_type=evidence_type,
+        editing_evidence=is_editing,
+    )
     await query.answer()
     await query.message.answer(
-        "<b>ثبت خروجی مرحله</b>\n\n"
-        "لینک مخزن یا یک توضیح کوتاه از پیاده‌سازی و نحوهٔ بررسی معیارهای پذیرش را بفرست. "
-        "حداقل ۲۰ و حداکثر ۱۵۰۰ نویسه.\n\n"
-        "اطلاعات محرمانه، رمز عبور یا کلید API را ارسال نکن. "
-        "این مدرک برای ثبت پیشرفت آموزشی نگهداری می‌شود و به‌صورت خودکار صحت کد را تأیید نمی‌کند.\n\n"
-        "برای لغو، /cancel را بزن.",
+        format_project_evidence_prompt(milestone, evidence_type, is_editing=is_editing),
         parse_mode="HTML",
-        reply_markup=cancel_keyboard("توضیح یا لینک خروجی مرحله را بفرست"),
+        reply_markup=cancel_keyboard("مدرک مرحله را اینجا بفرست"),
     )
 
 
@@ -391,10 +460,10 @@ async def submit_project_milestone_evidence(message: Message, state: FSMContext)
     telegram_id = getattr(getattr(message, "from_user", None), "id", None)
     evidence = getattr(message, "text", None)
     if telegram_id is None:
-        await message.answer("شناسهٔ کاربری در دسترس نیست.")
+        await message.answer("به اطلاعات حساب تلگرامت دسترسی ندارم. دوباره تلاش کن.")
         return
     if not isinstance(evidence, str):
-        await message.answer("مدرک را به‌صورت متن یا لینک ارسال کن؛ برای لغو /cancel را بزن.")
+        await message.answer("مدرک را به‌صورت متن یا لینک بفرست؛ برای لغو، /cancel را بزن.")
         return
     if evidence.strip() in MENU_BUTTONS or evidence.strip().startswith("/"):
         await message.answer("برای ثبت مدرک، متن یا لینک خروجی را بفرست. برای خروج /cancel را بزن.")
@@ -406,22 +475,34 @@ async def submit_project_milestone_evidence(message: Message, state: FSMContext)
         milestone_id = int(data.get("milestone_id"))
     except (TypeError, ValueError):
         await state.clear()
-        await message.answer("اطلاعات این مرحله منقضی شده است. دوباره /project را بزن.")
+        await message.answer("اطلاعات این مرحله منقضی شده است. دوباره /project را باز کن.")
         return
+    evidence_type = data.get("evidence_type", "text")
+    is_editing = data.get("editing_evidence") is True
 
     try:
-        result = await sync_to_async(complete_project_milestone_sync)(
-            telegram_id,
-            project_id,
-            milestone_id,
-            evidence,
-        )
+        if is_editing:
+            await sync_to_async(replace_project_milestone_evidence_sync)(
+                telegram_id,
+                project_id,
+                milestone_id,
+                evidence,
+                evidence_type,
+            )
+        else:
+            result = await sync_to_async(complete_project_milestone_sync)(
+                telegram_id,
+                project_id,
+                milestone_id,
+                evidence,
+                evidence_type,
+            )
     except ProjectLearningError as exc:
         await message.answer(str(exc))
         return
     except Exception:
         logger.exception("Could not save project evidence for telegram_id=%s", telegram_id)
-        await message.answer("ثبت مدرک انجام نشد؛ وضعیت مرحله تغییر نکرد. دوباره تلاش کن.")
+        await message.answer("ثبت مدرک انجام نشد و وضعیت مرحله تغییر نکرد. دوباره تلاش کن.")
         return
 
     await state.clear()
@@ -429,12 +510,22 @@ async def submit_project_milestone_evidence(message: Message, state: FSMContext)
     if project is None:
         await message.answer("مدرک ثبت شد، اما پروژه دیگر در دسترس نیست.", reply_markup=main_menu_keyboard())
         return
+    if is_editing:
+        milestone = next((item for item in project.milestones.all() if item.pk == milestone_id), None)
+        await message.answer(
+            "✅ مدرک این مرحله به‌روزرسانی شد؛ وضعیت و پیشرفت پروژه بدون تغییر باقی ماند.\n\n"
+            + (format_project_milestone(project, milestone) if milestone else format_project_overview(project)),
+            parse_mode="HTML",
+            reply_markup=project_milestone_keyboard(project_id, milestone) if milestone else project_overview_keyboard(project),
+        )
+        return
     if result.get("status") == "already_completed":
+        milestone = next((item for item in project.milestones.all() if item.pk == milestone_id), None)
         await message.answer(
             "این مرحله قبلاً تکمیل شده بود؛ مدرک قبلی بدون تغییر باقی ماند.\n\n"
-            + format_project_overview(project),
+            + (format_project_milestone(project, milestone) if milestone else format_project_overview(project)),
             parse_mode="HTML",
-            reply_markup=project_overview_keyboard(project),
+            reply_markup=project_milestone_keyboard(project_id, milestone) if milestone else project_overview_keyboard(project),
         )
         return
     if project.status == "completed":
@@ -445,7 +536,7 @@ async def submit_project_milestone_evidence(message: Message, state: FSMContext)
         )
         return
     await message.answer(
-        "✅ مدرک ثبت شد و مرحله تکمیل شد. مرحلهٔ بعدی باز است.\n\n"
+        "✅ خروجی ثبت شد و این مرحله به سابقهٔ پروژه‌ات اضافه شد. مرحلهٔ بعدی حالا در دسترس است.\n\n"
         + format_project_overview(project),
         parse_mode="HTML",
         reply_markup=project_overview_keyboard(project),

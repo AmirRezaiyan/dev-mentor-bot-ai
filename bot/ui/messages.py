@@ -445,8 +445,9 @@ def format_project_catalog(templates, active_projects=()) -> str:
         + ("\n".join(template_rows) if template_rows else "فعلاً قالبی برای زبان ثبت‌شده در پروفایلت وجود ندارد.")
     )
     sections.append(
-        "یک پروژه را انتخاب کن، مرحله‌ها را به‌ترتیب بساز و برای ثبت تکمیل هر مرحله، "
-        "خروجی یا خلاصهٔ کار را ارائه بده. تکمیل مرحله بر اساس مدرک ارسالی خودت ثبت می‌شود، نه ارزیابی خودکار کد."
+        "یک پروژه را انتخاب کن و مرحله‌ها را به‌ترتیب پیش ببر. برای هر مرحله، نوع مدرک پیشنهادی و "
+        "معیارهای پذیرش را می‌بینی. می‌توانی لینک مخزن، لینک نسخهٔ نمایشی یا توضیح و نتیجهٔ تست را ثبت کنی. "
+        "ثبت مدرک به‌معنای بررسی خودکار کد یا تأیید قطعی مهارت نیست."
     )
     return "\n\n".join(sections)
 
@@ -529,25 +530,78 @@ def format_project_overview(project) -> str:
     )
 
 
+def format_project_evidence_prompt(
+    milestone,
+    evidence_type: str,
+    *,
+    is_editing: bool = False,
+) -> str:
+    guidance = getattr(milestone, "evidence_guidance", "") or (
+        "خروجی این مرحله را طوری ثبت کن که بتوانی نشان بدهی چه کاری انجام داده‌ای و چطور آن را بررسی کرده‌ای."
+    )
+    labels = {
+        "repository": "لینک مخزن یا Commit",
+        "demo": "لینک نسخهٔ نمایشی",
+        "text": "توضیح، کد یا نتیجهٔ تست",
+    }
+    instructions = {
+        "repository": (
+            "آدرس کامل HTTPS یک مخزن یا Commit در GitHub، GitLab یا Bitbucket را بفرست. "
+            "لینک باید به همان بخشی از پروژه مربوط باشد که این مرحله را پوشش می‌دهد."
+        ),
+        "demo": (
+            "آدرس کامل HTTPS نسخهٔ اجراشده را بفرست تا خروجی قابل مشاهده باشد. "
+            "اطلاعات ورود یا لینک‌های خصوصی را ارسال نکن."
+        ),
+        "text": (
+            "در ۲۰ تا ۱۵۰۰ نویسه توضیح بده چه چیزی ساختی، کدام معیارها را پوشش دادی و چطور آن را آزمایش کردی. "
+            "می‌توانی بخش مرتبطی از کد یا خلاصهٔ خروجی تست را هم اضافه کنی."
+        ),
+    }
+    heading = "ویرایش مدرک مرحله" if is_editing else "ثبت خروجی مرحله"
+    edit_note = "\n\nمدرک جدید جایگزین مدرک قبلی می‌شود؛ وضعیت و تاریخ تکمیل مرحله تغییر نمی‌کند." if is_editing else ""
+    return (
+        f"<b>{heading}</b>\n"
+        f"<b>{escape_html(milestone.title, 160)}</b>\n\n"
+        f"<b>چه چیزی لازم است؟</b>\n{escape_html(guidance, 500)}\n\n"
+        f"<b>نوع مدرک انتخاب‌شده</b>\n{labels.get(evidence_type, 'توضیح، کد یا نتیجهٔ تست')}\n"
+        f"{instructions.get(evidence_type, instructions['text'])}\n\n"
+        "اطلاعات محرمانه، رمز عبور، توکن یا کلید API را نفرست. "
+        "مدرک در سابقهٔ یادگیری‌ات ذخیره می‌شود و به‌صورت خودکار صحت کد را تأیید نمی‌کند."
+        f"{edit_note}\n\nبرای لغو، دکمهٔ «لغو عملیات» را بزن."
+    )
+
+
 def format_project_milestone(project, milestone) -> str:
     status_labels = {
         "pending": "آمادهٔ شروع",
         "in_progress": "در حال انجام",
         "completed": "تکمیل‌شده",
     }
+    evidence_type_labels = {
+        "text": "توضیح، کد یا نتیجهٔ تست",
+        "repository": "لینک مخزن یا Commit",
+        "demo": "لینک نسخهٔ نمایشی",
+    }
     criteria = milestone.acceptance_criteria if isinstance(milestone.acceptance_criteria, list) else []
-    criteria_text = "\n".join(
-        f"• {escape_html(item, 200)}" for item in criteria[:6]
-    ) or "معیار مشخصی ثبت نشده است."
+    criteria_text = "\n".join(f"• {escape_html(item, 200)}" for item in criteria[:6]) or "برای این مرحله معیار جداگانه‌ای ثبت نشده است."
+    guidance = getattr(milestone, "evidence_guidance", "") or (
+        "یک لینک یا توضیح روشن بفرست که خروجی این مرحله و نحوهٔ بررسی آن را نشان بدهد."
+    )
     evidence = ""
     if milestone.status == "completed" and milestone.evidence:
-        evidence = f"\n\n<b>مدرک ثبت‌شده</b>\n{escape_html(milestone.evidence, 500)}"
+        evidence_type = evidence_type_labels.get(getattr(milestone, "evidence_type", ""), "مدرک متنی")
+        evidence = (
+            f"\n\n<b>مدرک ثبت‌شده</b> · {evidence_type}\n"
+            f"{escape_html(milestone.evidence, 500)}"
+        )
     return (
         f"<b>{escape_html(project.title, 150)}</b>\n"
         f"<b>مرحله: {escape_html(milestone.title, 160)}</b>\n\n"
         f"{escape_html(milestone.description, 700)}\n\n"
         f"<b>خروجی مورد انتظار</b>\n{escape_html(milestone.deliverable, 300)}\n\n"
         f"<b>معیارهای پذیرش</b>\n{criteria_text}\n\n"
+        f"<b>مدرک پیشنهادی</b>\n{escape_html(guidance, 500)}\n\n"
         f"وضعیت: {status_labels.get(milestone.status, 'نامشخص')}"
         f"{evidence}"
     )
@@ -558,8 +612,8 @@ def format_project_completion(project) -> str:
     completed = sum(item.status == "completed" for item in milestones)
     return (
         f"<b>🎉 پروژهٔ «{escape_html(project.title, 160)}» تکمیل شد</b>\n\n"
-        f"هر {_persian_digits(completed)} مرحله با مدرک ثبت‌شده تکمیل شده است.\n"
-        "خروجی‌های ثبت‌شده بخشی از سابقهٔ یادگیری تو هستند. "
-        "برای پروژهٔ بعدی از /projects استفاده کن."
+        f"هر {_persian_digits(completed)} مرحله با مدرکی که فرستادی در سابقه ثبت شده است.\n"
+        "این ثبت به‌معنای بررسی خودکار کد یا تأیید قطعی مهارت نیست. "
+        "برای دیدن سابقه یا انتخاب پروژهٔ بعدی از /projects استفاده کن."
     )
 

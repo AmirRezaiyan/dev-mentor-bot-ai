@@ -18,6 +18,7 @@ from bot.services.project_learning_service import (
     get_user_projects_page_sync,
     start_project_milestone_sync,
     start_project_sync,
+    replace_project_milestone_evidence_sync,
 )
 
 
@@ -47,7 +48,7 @@ class ProjectLearningServiceTests(unittest.TestCase):
         original_template = get_template("backend_task_api")
         revised_template = replace(
             original_template,
-            version=2,
+            version=original_template.version + 1,
             title="Task Management REST API v2",
             milestones=(
                 replace(
@@ -65,7 +66,7 @@ class ProjectLearningServiceTests(unittest.TestCase):
             resumed = start_project_sync(self.user.telegram_id, "backend_task_api")
 
         self.assertEqual(resumed.pk, original.pk)
-        self.assertEqual(resumed.template_version, 1)
+        self.assertEqual(resumed.template_version, original_template.version)
         self.assertEqual(resumed.project_snapshot, original_snapshot)
         original_first_milestone.refresh_from_db()
         self.assertNotEqual(original_first_milestone.title, "Revised API contract stage")
@@ -86,7 +87,7 @@ class ProjectLearningServiceTests(unittest.TestCase):
             new_project = start_project_sync(self.user.telegram_id, "backend_task_api")
 
         self.assertNotEqual(new_project.pk, original.pk)
-        self.assertEqual(new_project.template_version, 2)
+        self.assertEqual(new_project.template_version, revised_template.version)
         self.assertEqual(new_project.title, "Task Management REST API v2")
         self.assertEqual(
             new_project.milestones.first().title,
@@ -99,9 +100,13 @@ class ProjectLearningServiceTests(unittest.TestCase):
 
         self.assertEqual(first.pk, second.pk)
         self.assertEqual(first.status, "active")
-        self.assertEqual(first.project_snapshot["template_version"], 1)
+        self.assertEqual(first.project_snapshot["template_version"], get_template("backend_task_api").version)
         self.assertEqual(first.language, "Python")
         self.assertEqual(first.milestones.count(), 5)
+        self.assertEqual(
+            first.milestones.first().evidence_guidance,
+            get_template("backend_task_api").milestones[0].evidence_guidance,
+        )
         self.assertEqual(UserProject.objects.filter(user=self.user, status="active").count(), 1)
 
     def test_user_project_list_and_detail_are_scoped_to_the_owner(self):
@@ -212,6 +217,111 @@ class ProjectLearningServiceTests(unittest.TestCase):
         self.assertEqual(milestone.status, "in_progress")
         self.assertEqual(milestone.evidence, "")
 
+    def test_repository_evidence_requires_a_supported_https_repository_url(self):
+        project = self._start()
+        milestone = project.milestones.first()
+        start_project_milestone_sync(self.user.telegram_id, project.pk, milestone.pk)
+
+        for invalid in (
+            "http://github.com/acme/task-api",
+            "https://github.com/acme",
+            "https://example.org/acme/task-api",
+            "https://user:secret@github.com/acme/task-api",
+        ):
+            with self.subTest(invalid=invalid):
+                with self.assertRaises(ProjectTransitionError):
+                    complete_project_milestone_sync(
+                        self.user.telegram_id,
+                        project.pk,
+                        milestone.pk,
+                        invalid,
+                        "repository",
+                    )
+
+        valid = "https://github.com/acme/task-api"
+        complete_project_milestone_sync(
+            self.user.telegram_id,
+            project.pk,
+            milestone.pk,
+            valid,
+            "repository",
+        )
+        milestone.refresh_from_db()
+        self.assertEqual(milestone.evidence, valid)
+        self.assertEqual(milestone.evidence_type, "repository")
+
+    def test_demo_evidence_requires_a_public_https_url(self):
+        project = self._start()
+        milestone = project.milestones.first()
+        start_project_milestone_sync(self.user.telegram_id, project.pk, milestone.pk)
+        with self.assertRaises(ProjectTransitionError):
+            complete_project_milestone_sync(
+                self.user.telegram_id,
+                project.pk,
+                milestone.pk,
+                "http://demo.example.org/app",
+                "demo",
+            )
+        valid = "https://task-demo.example.org/app"
+        complete_project_milestone_sync(
+            self.user.telegram_id,
+            project.pk,
+            milestone.pk,
+            valid,
+            "demo",
+        )
+        milestone.refresh_from_db()
+        self.assertEqual(milestone.evidence_type, "demo")
+
+    def test_completed_milestone_evidence_can_be_replaced_without_changing_progress(self):
+        project = self._start()
+        milestone = project.milestones.first()
+        start_project_milestone_sync(self.user.telegram_id, project.pk, milestone.pk)
+        complete_project_milestone_sync(
+            self.user.telegram_id,
+            project.pk,
+            milestone.pk,
+            "Defined the resources, endpoint methods, validation, and error responses.",
+            "text",
+        )
+        milestone.refresh_from_db()
+        original_completed_at = milestone.completed_at
+
+        updated = replace_project_milestone_evidence_sync(
+            self.user.telegram_id,
+            project.pk,
+            milestone.pk,
+            "https://github.com/acme/task-api",
+            "repository",
+        )
+
+        self.assertEqual(updated.status, "completed")
+        self.assertEqual(updated.evidence_type, "repository")
+        self.assertEqual(updated.evidence, "https://github.com/acme/task-api")
+        self.assertEqual(updated.completed_at, original_completed_at)
+        project.refresh_from_db()
+        self.assertEqual(project.status, "active")
+
+    def test_evidence_replacement_is_owner_scoped_and_only_accepts_completed_milestones(self):
+        project = self._start()
+        milestone = project.milestones.first()
+        with self.assertRaises(ProjectNotFoundError):
+            replace_project_milestone_evidence_sync(
+                self.other_user.telegram_id,
+                project.pk,
+                milestone.pk,
+                "Updated evidence that belongs to a completed milestone.",
+                "text",
+            )
+        with self.assertRaises(ProjectTransitionError):
+            replace_project_milestone_evidence_sync(
+                self.user.telegram_id,
+                project.pk,
+                milestone.pk,
+                "Updated evidence that belongs to a completed milestone.",
+                "text",
+            )
+
     def test_database_rejects_evidence_for_an_uncompleted_milestone(self):
         project = self._start()
         milestone = project.milestones.first()
@@ -252,6 +362,7 @@ class ProjectLearningServiceTests(unittest.TestCase):
         third = milestones[2]
         first.status = "completed"
         first.evidence = "Completed the first milestone and verified its acceptance criteria."
+        first.evidence_type = "text"
         first.completed_at = timezone.now()
         first.save(update_fields=("status", "evidence", "completed_at", "updated_at"))
         third.status = "in_progress"

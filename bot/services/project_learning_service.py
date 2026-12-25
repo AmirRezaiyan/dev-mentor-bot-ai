@@ -2,6 +2,7 @@
 
 from django.db import transaction
 from django.utils import timezone
+from urllib.parse import urlsplit
 
 from bot.models import BotUser, ProjectMilestone, UserProject
 from bot.project_templates import get_template, get_templates_for_language
@@ -40,6 +41,7 @@ def _template_snapshot(template) -> dict:
                 "deliverable": milestone.deliverable,
                 "acceptance_criteria": list(milestone.acceptance_criteria),
                 "skill_keys": list(milestone.skill_keys),
+                "evidence_guidance": milestone.evidence_guidance,
             }
             for milestone in template.milestones
         ],
@@ -53,6 +55,7 @@ def _project_milestone_defaults(milestone, position: int) -> dict:
         "description": milestone.description,
         "deliverable": milestone.deliverable,
         "acceptance_criteria": list(milestone.acceptance_criteria),
+        "evidence_guidance": milestone.evidence_guidance,
         "position": position,
     }
 
@@ -164,26 +167,54 @@ def start_project_milestone_sync(
     return milestone
 
 
+def _normalize_evidence(evidence: str, evidence_type: str) -> str:
+    allowed_types = {"text", "repository", "demo"}
+    if not isinstance(evidence_type, str) or evidence_type not in allowed_types:
+        raise ProjectTransitionError("نوع مدرک انتخاب‌شده معتبر نیست؛ دوباره یکی از گزینه‌ها را انتخاب کن.")
+    if not isinstance(evidence, str):
+        raise ProjectTransitionError("مدرک را به‌صورت متن یا لینک ارسال کن.")
+    normalized = evidence.strip()
+    if len(normalized) < MIN_EVIDENCE_LENGTH:
+        raise ProjectTransitionError("مدرک خیلی کوتاه است؛ جزئیات بیشتری بنویس یا لینک کامل را بفرست.")
+    if len(normalized) > MAX_EVIDENCE_LENGTH:
+        raise ProjectTransitionError(f"مدرک نباید بیشتر از {MAX_EVIDENCE_LENGTH} نویسه باشد.")
+
+    if evidence_type in {"repository", "demo"}:
+        if any(character.isspace() for character in normalized):
+            raise ProjectTransitionError("لینک نباید فاصله یا خط جدید داشته باشد؛ آدرس را دوباره بررسی کن.")
+        try:
+            parsed = urlsplit(normalized)
+            _ = parsed.port
+        except ValueError as exc:
+            raise ProjectTransitionError("ساختار لینک معتبر نیست؛ آدرس را دوباره بررسی کن.") from exc
+        host = (parsed.hostname or "").casefold()
+        if (
+            parsed.scheme != "https"
+            or not host
+            or parsed.username is not None
+            or parsed.password is not None
+        ):
+            raise ProjectTransitionError("لینک باید کامل و با https:// شروع شود.")
+        path_parts = [part for part in parsed.path.split("/") if part]
+        if evidence_type == "repository":
+            if host not in {"github.com", "gitlab.com", "bitbucket.org"} or len(path_parts) < 2:
+                raise ProjectTransitionError(
+                    "لینک مخزن معتبر نیست. آدرس کامل یک مخزن GitHub، GitLab یا Bitbucket را بفرست."
+                )
+        elif "." not in host or host in {"localhost", "example.com"}:
+            raise ProjectTransitionError("لینک نسخهٔ نمایشی باید دامنه داشته باشد و با https:// شروع شود.")
+    return normalized
+
+
 @transaction.atomic
 def complete_project_milestone_sync(
     telegram_id: int,
     project_id: int,
     milestone_id: int,
     evidence: str,
+    evidence_type: str = "text",
 ) -> dict:
-    if not isinstance(evidence, str):
-        raise ProjectTransitionError("مدرک تکمیل باید به‌صورت متن ارسال شود.")
-    normalized_evidence = evidence.strip()
-    if len(normalized_evidence) < MIN_EVIDENCE_LENGTH:
-        raise ProjectTransitionError(
-            f"توضیح مدرک باید حداقل {MIN_EVIDENCE_LENGTH} نویسه باشد؛ "
-            "خلاصه‌ای از پیاده‌سازی یا لینک مخزن و نتیجهٔ کار را بفرست."
-        )
-    if len(normalized_evidence) > MAX_EVIDENCE_LENGTH:
-        raise ProjectTransitionError(
-            f"مدرک تکمیل نباید بیشتر از {MAX_EVIDENCE_LENGTH} نویسه باشد."
-        )
-
+    normalized_evidence = _normalize_evidence(evidence, evidence_type)
     project = (
         UserProject.objects.select_for_update()
         .filter(user__telegram_id=telegram_id, pk=project_id)
@@ -208,7 +239,7 @@ def complete_project_milestone_sync(
     if project.status != "active":
         raise ProjectTransitionError("این پروژه قبلاً تکمیل شده است.")
     if milestone.status != "in_progress":
-        raise ProjectTransitionError("ابتدا مرحله را شروع کن و بعد مدرک تکمیل را بفرست.")
+        raise ProjectTransitionError("برای ثبت خروجی، ابتدا همین مرحله را شروع کن.")
     if ProjectMilestone.objects.filter(
         project=project,
         position__lt=milestone.position,
@@ -218,8 +249,9 @@ def complete_project_milestone_sync(
     completed_at = timezone.now()
     milestone.status = "completed"
     milestone.evidence = normalized_evidence
+    milestone.evidence_type = evidence_type
     milestone.completed_at = completed_at
-    milestone.save(update_fields=("status", "evidence", "completed_at", "updated_at"))
+    milestone.save(update_fields=("status", "evidence", "evidence_type", "completed_at", "updated_at"))
 
     has_remaining = ProjectMilestone.objects.filter(project=project).exclude(status="completed").exists()
     if not has_remaining:
@@ -233,6 +265,39 @@ def complete_project_milestone_sync(
         "milestone": milestone,
         "project_completed": project.status == "completed",
     }
+
+
+@transaction.atomic
+def replace_project_milestone_evidence_sync(
+    telegram_id: int,
+    project_id: int,
+    milestone_id: int,
+    evidence: str,
+    evidence_type: str = "text",
+) -> ProjectMilestone:
+    """Replace evidence on an already completed milestone without changing progress."""
+    normalized_evidence = _normalize_evidence(evidence, evidence_type)
+    project = (
+        UserProject.objects.select_for_update()
+        .filter(user__telegram_id=telegram_id, pk=project_id)
+        .first()
+    )
+    if project is None:
+        raise ProjectNotFoundError("این پروژه در حساب کاربری‌ات پیدا نشد.")
+    milestone = (
+        ProjectMilestone.objects.select_for_update()
+        .filter(project=project, pk=milestone_id)
+        .first()
+    )
+    if milestone is None:
+        raise ProjectNotFoundError("این مرحله متعلق به پروژهٔ انتخاب‌شده نیست.")
+    if milestone.status != "completed":
+        raise ProjectTransitionError("فقط مدرک مرحلهٔ تکمیل‌شده را می‌توان ویرایش کرد.")
+
+    milestone.evidence = normalized_evidence
+    milestone.evidence_type = evidence_type
+    milestone.save(update_fields=("evidence", "evidence_type", "updated_at"))
+    return milestone
 
 
 

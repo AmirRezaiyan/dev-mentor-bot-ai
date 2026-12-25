@@ -7,6 +7,7 @@ from bot.ui.keyboards import (
     project_catalog_keyboard,
     project_history_keyboard,
     project_milestone_keyboard,
+    project_evidence_type_keyboard,
     project_overview_keyboard,
     project_template_keyboard,
 )
@@ -14,6 +15,7 @@ from bot.ui.messages import (
     MAX_MESSAGE_LENGTH,
     format_project_catalog,
     format_project_milestone,
+    format_project_evidence_prompt,
     format_user_projects,
     format_project_overview,
     format_project_template,
@@ -136,7 +138,7 @@ class ProjectLearningUITests(unittest.TestCase):
         catalog = format_project_catalog((template,), ())
         template_text = format_project_template(template)
         overview = format_project_overview(project)
-        self.assertIn("ثبت تکمیل", catalog)
+        self.assertIn("ثبت مدرک", catalog)
         self.assertIn("Task Management REST API", template_text)
         self.assertIn("&lt;Project &amp; API&gt;", overview)
         self.assertNotIn("<Project", overview)
@@ -180,6 +182,33 @@ class ProjectLearningUITests(unittest.TestCase):
         )
         milestone_message = format_project_milestone(project, milestone)
         self.assertLessEqual(len(milestone_message), MAX_MESSAGE_LENGTH)
+
+    def test_evidence_type_keyboard_and_edit_action_are_available(self):
+        completed = SimpleNamespace(pk=12, title="Build", status="completed")
+        markup = project_milestone_keyboard(7, completed)
+        callbacks = [button.callback_data for row in markup.inline_keyboard for button in row]
+        self.assertIn("pbl:edit_evidence:7:12", callbacks)
+
+        choices = project_evidence_type_keyboard(7, 12, editing=True)
+        choice_callbacks = [button.callback_data for row in choices.inline_keyboard for button in row]
+        self.assertIn("pbl:ed:7:12:r", choice_callbacks)
+        self.assertIn("pbl:ed:7:12:d", choice_callbacks)
+        self.assertIn("pbl:ed:7:12:t", choice_callbacks)
+        self.assertTrue(all(len(value.encode("utf-8")) <= 64 for value in choice_callbacks))
+
+    def test_evidence_prompt_is_specific_and_warns_about_secrets(self):
+        milestone = SimpleNamespace(
+            title="Add authentication",
+            evidence_guidance="Share the repository link and explain the authorization checks.",
+        )
+        prompt = format_project_evidence_prompt(milestone, "repository")
+        self.assertIn("مخزن یا Commit", prompt)
+        self.assertIn("authorization checks", prompt)
+        self.assertIn("کلید API", prompt)
+
+        edit_prompt = format_project_evidence_prompt(milestone, "text", is_editing=True)
+        self.assertIn("جایگزین مدرک قبلی", edit_prompt)
+        self.assertIn("وضعیت و تاریخ تکمیل", edit_prompt)
 
     def test_milestone_message_escapes_evidence_and_includes_acceptance_criteria(self):
         project = SimpleNamespace(title="<Private Project>")
