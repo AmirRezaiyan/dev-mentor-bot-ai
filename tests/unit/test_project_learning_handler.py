@@ -147,6 +147,10 @@ class ProjectLearningHandlerTests(unittest.IsolatedAsyncioTestCase):
         await project_handler.start_project_milestone_callback(query, FakeState())
 
         self.assertTrue(query.answers[-1][1].get("show_alert"))
+        self.assertEqual(
+            query.answers[-1][0],
+            "برای شروع این مرحله، ابتدا مرحله‌های قبلی را تکمیل کن.",
+        )
         await sync_to_async(milestones[1].refresh_from_db)()
         self.assertEqual(milestones[1].status, "pending")
 

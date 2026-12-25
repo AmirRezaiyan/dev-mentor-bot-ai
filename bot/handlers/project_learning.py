@@ -247,11 +247,11 @@ async def start_project_milestone_callback(query: CallbackQuery, state: FSMConte
             project_id,
             milestone_id,
         )
-    except (TypeError, ValueError):
-        await query.answer("شناسهٔ مرحله معتبر نیست.", show_alert=True)
-        return
     except ProjectLearningError as exc:
         await query.answer(str(exc), show_alert=True)
+        return
+    except (TypeError, ValueError):
+        await query.answer("شناسهٔ مرحله معتبر نیست.", show_alert=True)
         return
     except Exception:
         logger.exception("Could not start project milestone for telegram_id=%s", query.from_user.id)
@@ -361,7 +361,13 @@ async def submit_project_milestone_evidence(message: Message, state: FSMContext)
         await message.answer("مدرک ثبت شد، اما پروژه دیگر در دسترس نیست.", reply_markup=main_menu_keyboard())
         return
     if result.get("status") == "already_completed":
-        await message.answer("این مرحله قبلاً تکمیل شده بود؛ مدرک قبلی بدون تغییر باقی ماند.")
+        await message.answer(
+            "این مرحله قبلاً تکمیل شده بود؛ مدرک قبلی بدون تغییر باقی ماند.\n\n"
+            + format_project_overview(project),
+            parse_mode="HTML",
+            reply_markup=project_overview_keyboard(project),
+        )
+        return
     if project.status == "completed":
         await message.answer(
             format_project_completion(project),
