@@ -503,10 +503,10 @@ Users can inspect estimated mastery, practice needs, assessment counts, and tren
 
 ## Project-Based Learning
 
-Use `/projects` or **🧱 پروژه‌های عملی** to choose a curated project, and `/project` to review your saved projects. The initial catalog includes a language-neutral Task Management REST API, a Python CLI Task Manager, and a Django REST Inventory API.
+Use `/projects` or **🧱 پروژه‌های عملی** to choose a curated project, and `/project` to review your saved project history. The history is paginated, and completed projects remain accessible. The initial catalog includes a language-neutral Task Management REST API, a Python CLI Task Manager, and a Django REST Inventory API.
 
 Each project is stored as a versioned snapshot. Its milestones are ordered and include a concrete deliverable, acceptance criteria, and related skills. A learner starts the current milestone, then submits a short implementation summary or repository link (20–1,500 characters) as evidence. Later milestones remain unavailable until earlier milestones are completed. A project is marked complete only after every milestone has recorded evidence.
 
 Evidence is learner-submitted progress data. It is not an automated code review, repository inspection, or proof that acceptance criteria have been independently verified. Do not submit passwords, API keys, or other secrets as evidence.
 
-The feature is additive: migrations `0027_project_based_learning` and `0028_project_milestone_evidence_consistency` create the project tables and enforce evidence/status consistency without changing existing roadmap, challenge, assessment, or spaced-repetition history. Templates are maintained in `bot/project_templates.py`; increment a template version when changing its project specification. Existing project snapshots are not rewritten when a template changes.
+The feature is additive: migrations `0027_project_based_learning` and `0028_project_milestone_evidence_consistency` create the project tables and enforce evidence/status consistency; `0029_project_history_index` indexes the paginated project history. Existing roadmap, challenge, assessment, and spaced-repetition history is not changed. Templates are maintained in `bot/project_templates.py`; increment a template version when changing its project specification. Existing project snapshots are not rewritten when a template changes.
