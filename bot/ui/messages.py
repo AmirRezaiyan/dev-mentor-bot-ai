@@ -644,3 +644,151 @@ def format_project_completion(project) -> str:
         "برای دیدن سابقه یا انتخاب پروژهٔ بعدی از /projects استفاده کن."
     )
 
+
+
+def format_learning_analytics(report: Mapping[str, Any] | None) -> str:
+    """Render a compact, HTML-safe learning analytics snapshot for Telegram."""
+    if report is None:
+        return (
+            "<b>📈 گزارش تحلیلی یادگیری</b>\n\n"
+            "برای ساخت گزارش، ابتدا با /start پروفایلت را ایجاد یا تکمیل کن."
+        )
+
+    def count(section: Mapping[str, Any], key: str) -> int:
+        value = section.get(key, 0)
+        if isinstance(value, bool) or not isinstance(value, int):
+            return 0
+        return max(0, value)
+
+    def percent(value: Any) -> str:
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return "—"
+        numeric = float(value)
+        if not math.isfinite(numeric):
+            return "—"
+        rendered = f"{numeric:.1f}".rstrip("0").rstrip(".")
+        return f"{_persian_digits(rendered)}٪"
+
+    activity = report.get("activity") if isinstance(report.get("activity"), Mapping) else {}
+    challenges = report.get("challenges") if isinstance(report.get("challenges"), Mapping) else {}
+    submissions = report.get("submissions") if isinstance(report.get("submissions"), Mapping) else {}
+    skills = report.get("skills") if isinstance(report.get("skills"), Mapping) else {}
+    roadmap = report.get("roadmap") if isinstance(report.get("roadmap"), Mapping) else {}
+    projects = report.get("projects") if isinstance(report.get("projects"), Mapping) else {}
+
+    active_7 = min(7, count(activity, "active_days_7"))
+    active_30 = min(30, count(activity, "active_days_30"))
+    completed_7 = count(challenges, "completed_7")
+    completed_30 = count(challenges, "completed_30")
+    previous_7 = count(challenges, "completed_previous_7")
+    change_7 = challenges.get("change_7", completed_7 - previous_7)
+    if isinstance(change_7, bool) or not isinstance(change_7, int):
+        change_7 = completed_7 - previous_7
+
+    lines = [
+        "<b>📈 گزارش تحلیلی یادگیری</b>",
+        "<i>بر پایهٔ فعالیت‌هایی که در بات ثبت شده‌اند</i>",
+        "",
+        "<b>📅 استمرار فعالیت</b>",
+        f"روزهای فعال: {_persian_digits(active_7)} از ۷ روز اخیر و {_persian_digits(active_30)} از ۳۰ روز اخیر",
+        "",
+        "<b>🎯 تمرین روزانه</b>",
+        f"چالش تکمیل‌شده: {_persian_digits(completed_7)} در ۷ روز اخیر و {_persian_digits(completed_30)} در ۳۰ روز اخیر",
+        f"مجموع چالش‌های تکمیل‌شده: {_persian_digits(count(challenges, 'lifetime_completed'))}",
+    ]
+    if change_7 > 0:
+        lines.append(f"نسبت به ۷ روز قبل، {_persian_digits(change_7)} چالش بیشتر تکمیل کرده‌ای.")
+    elif change_7 < 0:
+        lines.append(f"تعداد چالش‌های تکمیل‌شده نسبت به ۷ روز قبل، {_persian_digits(abs(change_7))} مورد کمتر بوده است.")
+
+    lines.extend(["", "<b>📨 ارسال راه‌حل</b>"])
+    attempts_7 = count(submissions, "attempts_7")
+    attempts_30 = count(submissions, "attempts_30")
+    if attempts_30:
+        lines.append(
+            f"ارسال‌های بررسی‌شده: {_persian_digits(attempts_7)} در ۷ روز اخیر و "
+            f"{_persian_digits(attempts_30)} در ۳۰ روز اخیر"
+        )
+        lines.append(
+            f"در ۳۰ روز اخیر پذیرفته‌شده: {_persian_digits(count(submissions, 'accepted_30'))}، "
+            f"نیازمند اصلاح: {_persian_digits(count(submissions, 'rejected_30'))}"
+        )
+        lines.append(f"نرخ پذیرش ارسال‌های ثبت‌شده: {percent(submissions.get('acceptance_rate_30'))}")
+    else:
+        lines.append("در ۳۰ روز اخیر ارسال بررسی‌شده‌ای برای تحلیل ثبت نشده است.")
+
+    lines.extend(["", "<b>🧠 وضعیت مهارت‌ها</b>"])
+    evaluated = count(skills, "evaluated")
+    if evaluated:
+        lines.append(
+            f"برآورد میانگین تسلط: {percent(skills.get('average_mastery_percent'))} "
+            f"بر پایهٔ {_persian_digits(evaluated)} مهارت دارای شواهد"
+        )
+        lines.append(
+            f"روند مهارت‌ها: {_persian_digits(count(skills, 'improving'))} رو به بهبود، "
+            f"{_persian_digits(count(skills, 'declining'))} نیازمند توجه"
+        )
+        strongest = skills.get("strongest")
+        if isinstance(strongest, Mapping):
+            lines.append(
+                f"نقطهٔ قوت فعلی: {escape_html(strongest.get('name') or 'نامشخص', 120)} "
+                f"({percent(strongest.get('mastery_percent'))})"
+            )
+        priority = skills.get("priority")
+        if isinstance(priority, Mapping):
+            trend_labels = {
+                "improving": "رو به بهبود",
+                "stable": "باثبات",
+                "declining": "رو به افت",
+            }
+            trend = trend_labels.get(priority.get("trend"), "بدون روند مشخص")
+            lines.append(
+                f"اولویت تمرین: {escape_html(priority.get('name') or 'نامشخص', 120)} "
+                f"({percent(priority.get('weakness_percent'))} نیاز به تمرین؛ {trend})"
+            )
+    else:
+        lines.append("هنوز شواهد کافی برای برآورد مهارت‌ها ثبت نشده است؛ می‌توانی /assess را اجرا کنی.")
+
+    due = count(skills, "reviews_due")
+    if due:
+        lines.append(f"مرور سررسیدشده: {_persian_digits(due)} مهارت — برای شروع /review_skills را بزن.")
+    else:
+        next_review = skills.get("next_review_at")
+        if next_review is not None:
+            try:
+                due_date = timezone.localtime(next_review).strftime("%Y-%m-%d")
+                lines.append(f"مرور بعدی از {_persian_digits(due_date)} سررسید می‌شود.")
+            except (TypeError, ValueError):
+                lines.append("در حال حاضر مرور سررسیدشده‌ای نداری.")
+
+    lines.extend(["", "<b>🧭 مسیر و پروژه‌های عملی</b>"])
+    if roadmap.get("active") is True:
+        lines.append(
+            f"مسیر فعال «{escape_html(roadmap.get('title') or 'مسیر یادگیری', 130)}»: "
+            f"{_persian_digits(count(roadmap, 'completed_nodes'))} از "
+            f"{_persian_digits(count(roadmap, 'total_nodes'))} مرحله "
+            f"({percent(roadmap.get('completion_percent'))})"
+        )
+    else:
+        lines.append("مسیر یادگیری فعالی ثبت نشده است؛ برای ساخت مسیر /roadmap را باز کن.")
+
+    active_projects = count(projects, "active_count")
+    if active_projects:
+        lines.append(
+            f"پروژه‌های فعال: {_persian_digits(active_projects)}؛ "
+            f"{_persian_digits(count(projects, 'milestones_completed'))} از "
+            f"{_persian_digits(count(projects, 'milestones_total'))} مرحله تکمیل شده "
+            f"({percent(projects.get('completion_percent'))})"
+        )
+    else:
+        lines.append("پروژهٔ عملی فعالی ثبت نشده است؛ از /projects می‌توانی یکی را شروع کنی.")
+
+    insights = []
+    if active_7 == 0 and active_30 == 0:
+        insights.append("در بازهٔ اخیر فعالیت یادگیری ثبت‌شده‌ای دیده نمی‌شود؛ با یک چالش کوچک دوباره شروع کن.")
+    if due:
+        insights.append("مرورهای سررسیدشده را انجام بده تا فاصلهٔ تمرین‌هایت حفظ شود.")
+    if insights:
+        lines.extend(["", "<b>پیشنهاد بعدی</b>", *insights[:2]])
+
+    return "\n".join(lines)

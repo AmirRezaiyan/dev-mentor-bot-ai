@@ -10,6 +10,7 @@ from bot.onboarding_data import GOAL_OPTIONS, INCOME_CLARIFICATIONS, LANGUAGE_BU
 DAILY_CHALLENGE_BUTTON = "🔥 چالش روز"
 SUBMIT_SOLUTION_BUTTON = "📨 ارسال راه‌حل"
 PROGRESS_BUTTON = "📈 پیشرفت من"
+ANALYTICS_BUTTON = "📊 تحلیل یادگیری"
 PROFILE_BUTTON = "👤 پروفایل من"
 ADVICE_BUTTON = "🧠 راهنمای برنامه‌نویسی"
 GITHUB_BUTTON = "🔎 توضیح مخزن"
@@ -29,6 +30,7 @@ MENU_BUTTONS = frozenset({
     DAILY_CHALLENGE_BUTTON,
     SUBMIT_SOLUTION_BUTTON,
     PROGRESS_BUTTON,
+    ANALYTICS_BUTTON,
     PROFILE_BUTTON,
     ADVICE_BUTTON,
     GITHUB_BUTTON,
@@ -48,6 +50,7 @@ def main_menu_keyboard() -> ReplyKeyboardMarkup:
         keyboard=[
             [KeyboardButton(text=DAILY_CHALLENGE_BUTTON), KeyboardButton(text=SUBMIT_SOLUTION_BUTTON)],
             [KeyboardButton(text=PROGRESS_BUTTON), KeyboardButton(text=PROFILE_BUTTON)],
+            [KeyboardButton(text=ANALYTICS_BUTTON)],
             [KeyboardButton(text=ROADMAP_BUTTON)],
             [KeyboardButton(text=SKILLS_BUTTON)],
             [KeyboardButton(text=ASSESSMENT_BUTTON), KeyboardButton(text=REVIEW_SKILLS_BUTTON)],
