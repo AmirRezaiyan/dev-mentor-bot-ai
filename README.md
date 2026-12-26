@@ -37,6 +37,18 @@ The review is designed to help developers understand not only what could be impr
 - Stores code review feedback and scores.
 - Provides access to previous attempts and learning progress.
 
+📊 Learning Analytics
+
+Use `/analytics` or the **📊 تحلیل یادگیری** menu entry for a read-only overview assembled from existing learning records:
+
+- Active learning days across the last 7 and 30 days, combining submissions, code reviews, assessments, spaced-repetition reviews, and completed learning milestones.
+- Daily challenge completions and a comparison with the previous 7-day period.
+- Accepted and rejected recorded submissions, with an acceptance rate based only on submission events stored by the bot.
+- Evidence-backed skill mastery estimates, improving/declining trends, strongest skills, and current practice priorities.
+- Due spaced-repetition reviews, active roadmap completion, and active project milestone progress.
+
+The report does not create or alter learning records. Mastery values are estimates from recorded assessments and reviews, not certifications; submitted project evidence is not independently verified.
+
 🧭 Personalized Learning Roadmaps
 
 - Creates a persistent roadmap from curated Python and language-neutral developer templates.
@@ -146,7 +158,7 @@ SQLite Database
 Main Components
 
 - Handlers: Process Telegram commands, messages, and user interactions.
-- Services: Implement challenge generation, code review, advice, repository analysis, and progress tracking.
+- Services: Implement challenge generation, code review, advice, repository analysis, progress tracking, and read-only learning analytics.
 - Roadmap services: Validate curated skill graphs, personalize roadmaps through the shared AI provider manager, and track prerequisite-aware progress.
 - AI Layer: Provides an abstraction for AI integrations and fallback behavior.
 - Models: Store user profiles, daily challenges, challenge attempts, and code review feedback.
@@ -189,6 +201,10 @@ Use `/roadmap` or the Roadmap menu entry to confirm known skills and create a le
 
 Use `/review_skills` or the spaced-repetition menu entry to answer due skill questions and maintain your recall schedule.
 
+8. Learning Analytics
+
+Use `/analytics` to review activity consistency, challenge completions, recorded submission outcomes, skill estimates, due reviews, and roadmap/project progress.
+
 ---
 
 📱 Bot Commands
@@ -206,6 +222,7 @@ Command| Description
 "/assess"| Take the adaptive Smart Skill Assessment
 "/review_skills"| Review due skills using spaced repetition
 "/skills"| View assessed strengths and practice needs
+"/analytics"| View a combined learning analytics report
 "/explain_github"| Analyze and explain a GitHub repository
 
 ---
@@ -483,7 +500,7 @@ Potential future directions include:
 
 - More AI provider integrations.
 - Expanded challenge categories and difficulty levels.
-- A richer learning analytics system.
+- Longer-term goal tracking and exportable analytics reports.
 - Achievement and leaderboard systems.
 - Scheduled challenge delivery and reminders.
 - Improved automated testing.
